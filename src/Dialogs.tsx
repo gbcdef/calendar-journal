@@ -1,21 +1,13 @@
+import { count, LanguagePicker, notice, t, type Notice } from './i18n'
 import Install from './Install'
 import { useEffect, useState, type FormEvent } from 'react'
-import {
-  CloudUpload,
-  FileArchive,
-  Check,
-  Trash2,
-  LogOut,
-  UserPlus,
-  KeyRound,
-  Download,
-} from 'lucide-react'
+import { CloudUpload, FileArchive, Check, Trash2, LogOut, UserPlus, KeyRound, Download } from 'lucide-react'
 import { Modal, message, api, type Book, type State } from './shared'
 
 type Props = { state: State; close: () => void; refresh: () => Promise<void> }
 export function BookDialog({ book, state, close, refresh }: { book?: Book } & Props) {
   const [color, pick] = useState(book?.color || state.colors[state.books.length % state.colors.length])
-  const [error, set] = useState('')
+  const [error, set] = useState<Notice>()
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     try {
@@ -27,27 +19,35 @@ export function BookDialog({ book, state, close, refresh }: { book?: Book } & Pr
     }
   }
   return (
-    <Modal title={book ? '编辑日记本' : '新建日记本'} close={close}>
+    <Modal title={book ? t('editNotebook') : t('newNotebook')} close={close}>
       <form onSubmit={save}>
         <label>
-          名称
-          <input autoFocus name="name" defaultValue={book?.name} required placeholder="日记本名称" />
+          {t('name')}
+          <input autoFocus name="name" defaultValue={book?.name} required placeholder={t('notebookName')} />
         </label>
         <div className="swatches">
-          {state.colors.map((c) => (
-            <button title={c} key={c} style={{ background: c }} type="button" onClick={() => pick(c)}>
+          {state.colors.map((c, i) => (
+            <button
+              aria-label={t('notebookColor', { number: i + 1 })}
+              aria-pressed={color === c}
+              title={c}
+              key={c}
+              style={{ background: c }}
+              type="button"
+              onClick={() => pick(c)}
+            >
               {color === c && <Check />}
             </button>
           ))}
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error">{error.text()}</div>}
         <footer>
           {book && !state.entries.some((e) => e.book === book.id) && (
             <button
               type="button"
               className="danger"
               onClick={async () => {
-                if (confirm('删除空日记本？'))
+                if (confirm(t('confirmDeleteNotebook')))
                   try {
                     await api('books/' + book.id, undefined, 'DELETE')
                     await refresh()
@@ -58,10 +58,10 @@ export function BookDialog({ book, state, close, refresh }: { book?: Book } & Pr
               }}
             >
               <Trash2 />
-              删除
+              {t('delete')}
             </button>
           )}
-          <button className="primary">保存</button>
+          <button className="primary">{t('save')}</button>
         </footer>
       </form>
     </Modal>
@@ -72,13 +72,13 @@ type Stats = { books: number; added: number; skipped: number; media: number; mis
 export function ImportDialog({ close, refresh }: Props) {
   const [busy, wait] = useState(false),
     [result, done] = useState<Stats>(),
-    [error, set] = useState('')
+    [error, set] = useState<Notice>()
   async function upload(file?: File) {
     if (!file || busy) return
     const form = new FormData()
     form.append('zip', file)
     wait(true)
-    set('')
+    set(undefined)
     try {
       done(await api<Stats>('import', form))
       await refresh()
@@ -89,20 +89,17 @@ export function ImportDialog({ close, refresh }: Props) {
     }
   }
   return (
-    <Modal title="导入 Day One" close={() => !busy && close()}>
+    <Modal title={t('importDayOne')} close={() => !busy && close()}>
       {result ? (
         <>
           <div className="success">
             <Check />
-            已处理 {result.books} 个日记本
+            {count('processedOneNotebook', 'processedNotebooks', result.books)}
           </div>
-          <p>
-            新增 {result.added} 篇，跳过重复 {result.skipped} 篇。已关联 {result.media} 项媒体，缺失{' '}
-            {result.missing} 项。
-          </p>
+          <p>{t('dayOneImportResult', result)}</p>
           <footer>
             <button className="primary" onClick={close}>
-              完成
+              {t('done')}
             </button>
           </footer>
         </>
@@ -119,12 +116,13 @@ export function ImportDialog({ close, refresh }: Props) {
             {busy ? (
               <>
                 <FileArchive />
-                正在上传并导入，请保持页面打开…
+                {t('importingDayOne')}
               </>
             ) : (
               <>
                 <CloudUpload />
-                选择或拖入 ZIP 压缩包<small>Day One JSON 导出 · 最大 8 GiB</small>
+                {t('selectDayOneZip')}
+                <small>{t('dayOneZipLimit')}</small>
               </>
             )}
             <input
@@ -135,8 +133,8 @@ export function ImportDialog({ close, refresh }: Props) {
               onChange={(e) => upload(e.target.files?.[0])}
             />
           </label>
-          <p>导入到当前账号。同名日记本会合并，已有 UUID 的日记会跳过，保留本地修改。</p>
-          {error && <div className="error">{error}</div>}
+          <p>{t('dayOneImportHelp')}</p>
+          {error && <div className="error">{error.text()}</div>}
         </>
       )}
     </Modal>
@@ -147,8 +145,8 @@ type Person = { id: number; name: string; admin: number }
 export function Settings({ state, close, logout }: Props & { logout: () => void }) {
   const [people, users] = useState<Person[]>([]),
     [mode, edit] = useState<'profile' | 'new' | Person>('profile')
-  const [error, set] = useState(''),
-    [note, info] = useState('')
+  const [error, set] = useState<Notice>(),
+    [note, info] = useState<Notice>()
   const load = () =>
     api<Person[]>('users')
       .then(users)
@@ -158,16 +156,16 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
   }, [state.user.admin])
   function page(next: typeof mode) {
     edit(next)
-    set('')
-    info('')
+    set(undefined)
+    info(undefined)
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
     const data = Object.fromEntries(new FormData(form))
-    set('')
-    info('')
-    if (data.password !== data.confirm) return set('两次输入的密码不一致')
+    set(undefined)
+    info(undefined)
+    if (data.password !== data.confirm) return set(notice('passwordMismatch'))
     try {
       await api(mode === 'new' ? 'users' : 'password', {
         ...data,
@@ -175,7 +173,7 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
       })
       form.reset()
       page('profile')
-      info(mode === 'new' ? '用户已创建' : '密码已更新，其他会话已失效')
+      info(notice(mode === 'new' ? 'userCreated' : 'passwordUpdated'))
       if (state.user.admin) await load()
     } catch (e) {
       set(message(e))
@@ -183,7 +181,13 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
   }
   return (
     <Modal
-      title={mode === 'profile' ? '账号设置' : mode === 'new' ? '创建用户' : '重置密码 · ' + mode.name}
+      title={
+        mode === 'profile'
+          ? t('accountSettings')
+          : mode === 'new'
+            ? t('createUser')
+            : t('resetPasswordFor', { name: mode.name })
+      }
       close={close}
     >
       {mode === 'profile' && (
@@ -192,15 +196,16 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
             <strong>{state.user.name}</strong>
             <button onClick={logout}>
               <LogOut />
-              退出登录
+              {t('signOut')}
             </button>
           </div>
+          <LanguagePicker />
           <Install />
           <a className="export" href="/api/calendar-journal/export" download>
             <Download />
-            导出我的 Day One ZIP
+            {t('exportDayOne')}
           </a>
-          <h3>修改密码</h3>
+          <h3>{t('changePassword')}</h3>
         </>
       )}
       <form key={typeof mode === 'object' ? mode.id : mode} onSubmit={submit}>
@@ -210,12 +215,12 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
             type="password"
             autoComplete="current-password"
             name="current"
-            placeholder="当前密码"
+            placeholder={t('currentPassword')}
           />
         ) : mode === 'new' ? (
-          <input required name="name" placeholder="用户名（字母、数字、中文、_.@-）" />
+          <input required name="name" placeholder={t('usernameRules')} />
         ) : (
-          <p>保存后该用户的所有登录会话都会失效。</p>
+          <p>{t('resetPasswordHelp')}</p>
         )}
         <input
           name="password"
@@ -223,7 +228,7 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
           type="password"
           autoComplete="new-password"
           minLength={10}
-          placeholder="新密码（至少 10 位）"
+          placeholder={t('newPassword')}
         />
         <input
           name="confirm"
@@ -231,37 +236,37 @@ export function Settings({ state, close, logout }: Props & { logout: () => void 
           type="password"
           autoComplete="new-password"
           minLength={10}
-          placeholder="确认新密码"
+          placeholder={t('confirmPassword')}
         />
-        {error && <div className="error">{error}</div>}
-        {note && <div className="success">{note}</div>}
+        {error && <div className="error">{error.text()}</div>}
+        {note && <div className="success">{note.text()}</div>}
         <footer>
           {mode !== 'profile' && (
             <button type="button" onClick={() => page('profile')}>
-              返回
+              {t('back')}
             </button>
           )}
-          <button className="primary">{mode === 'new' ? '创建用户' : '保存密码'}</button>
+          <button className="primary">{mode === 'new' ? t('createUser') : t('savePassword')}</button>
         </footer>
       </form>
       {mode === 'profile' && state.user.admin && (
         <div className="people">
           <div className="spread">
-            <h3>用户管理</h3>
+            <h3>{t('manageUsers')}</h3>
             <button onClick={() => page('new')}>
               <UserPlus />
-              创建用户
+              {t('createUser')}
             </button>
           </div>
           {people.map((p) => (
             <div key={p.id} className="spread">
               {p.name}
               {p.admin ? (
-                <small>管理员</small>
+                <small>{t('administrator')}</small>
               ) : (
                 <button onClick={() => page(p)}>
                   <KeyRound />
-                  重置密码
+                  {t('resetPassword')}
                 </button>
               )}
             </div>

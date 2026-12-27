@@ -1,3 +1,4 @@
+mod diagnostic;
 mod output;
 mod track;
 use anyhow::{ensure, Context, Result};
@@ -110,7 +111,15 @@ fn main() {
             eprintln!("无法读写轨迹文件");
             std::process::exit(1)
         }
-        eprintln!("{e:#}");
+        if env::args().any(|flag| flag == "--web") {
+            eprintln!(
+                "{}",
+                e.downcast_ref::<diagnostic::Diagnostic>()
+                    .map_or("invalidGpx", |d| d.0)
+            );
+        } else {
+            eprintln!("{e:#}");
+        }
         std::process::exit(2)
     }
 }

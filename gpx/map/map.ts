@@ -29,7 +29,116 @@ declare const tracks: RawTrack[]
   function $(id: string) {
     return document.getElementById(id)!
   }
-  const labels = { walking: '步行', vehicle: '坐车' }
+  const strings = {
+    pageTitle: ['旅行足迹 · 行程回放', 'Trips · Route playback'],
+    title: ['旅行足迹', 'Trips'],
+    walking: ['步行', 'Walking'],
+    vehicle: ['坐车', 'Driving'],
+    details: ['行程明细', 'Route details'],
+    reset: ['查看全部', 'Show all'],
+    routes: ['行程', 'Routes'],
+    tileWarning: [
+      '部分底图未能加载，仍可查看轨迹。',
+      'Some map tiles could not load. The route is still visible.',
+    ],
+    collapseTrips: ['收起行程', 'Hide routes'],
+    mapLabel: ['旅行轨迹地图', 'Trip route map'],
+    expandTrips: ['展开行程', 'Show routes'],
+    fitRoute: ['定位到当前行程范围', 'Fit the current route'],
+    baseMap: ['切换底图', 'Change basemap'],
+    zoomIn: ['放大', 'Zoom in'],
+    zoomOut: ['缩小', 'Zoom out'],
+    play: ['播放', 'Play'],
+    pause: ['暂停', 'Pause'],
+    seek: ['轨迹回放进度', 'Playback progress'],
+    rate: ['回放倍速', 'Playback speed'],
+    language: ['语言', 'Language'],
+    system: ['跟随系统', 'System'],
+    pale: ['浅色地图', 'Light map'],
+    standard: ['标准地图', 'Standard map'],
+    aerial: ['卫星与航拍', 'Satellite and aerial'],
+    noBasemap: ['无底图', 'No basemap'],
+    mapSource: ['出典：国土地理院 · 地理院タイル', 'Tiles by the Geospatial Information Authority of Japan'],
+    start: ['起点', 'Start'],
+    end: ['终点', 'End'],
+    allDates: ['全部日期', 'All dates'],
+    modeFilter: ['{mode} {distance} km，点击筛选，再点取消', '{mode} {distance} km. Toggle filter.'],
+    selected: ['当前选中 {distance} km', '{distance} km selected'],
+    oneGroup: ['{count} 组行程', '{count} route group'],
+    groups: ['{count} 组行程', '{count} route groups'],
+    localTime: [
+      '当地时间 UTC{offset} · 闲逛计入步行，断点不连线',
+      'Local time UTC{offset} · Leisure walks count as walking. Gaps are left open.',
+    ],
+    nextDay: ['次日 ', 'Next day '],
+    oneSegment: [
+      '第 {number} 组 · {start} – {end} · {count} 个连续段',
+      'Group {number} · {start} – {end} · {count} continuous segment',
+    ],
+    segments: [
+      '第 {number} 组 · {start} – {end} · {count} 个连续段',
+      'Group {number} · {start} – {end} · {count} continuous segments',
+    ],
+    crossingGap: ['切换轨迹段 · {time}', 'Crossing gap · {time}'],
+  } as const
+  type Phrase = keyof typeof strings
+  const fromPrimary = (tag?: string) => (/^zh(?:[-_][a-z0-9]{1,8})*$/i.test(tag?.trim() ?? '') ? 'zh' : 'en')
+  const systemLanguage = () => fromPrimary(navigator.languages ? navigator.languages[0] : navigator.language)
+  const picker = $('language') as HTMLSelectElement
+  const requested =
+    new URLSearchParams(location.search).get('lang') ?? document.documentElement.dataset.language
+  let preference = 'system'
+  if (requested == null) {
+    try {
+      const stored = localStorage.getItem('journal-map-language')
+      if (stored === 'zh' || stored === 'en') preference = stored
+    } catch {
+      /* Storage is optional for standalone and sandboxed maps. */
+    }
+  }
+  let language =
+    requested != null
+      ? fromPrimary(requested)
+      : preference === 'system'
+        ? systemLanguage()
+        : fromPrimary(preference)
+  const text = (key: Phrase, values: Record<string, string | number> = {}) =>
+    strings[key][language === 'zh' ? 0 : 1].replace(/\{(\w+)\}/g, (_, variable) => String(values[variable]))
+  function dateFormatters(lang: typeof language) {
+    const locale = lang === 'zh' ? 'zh-CN' : 'en-US'
+    return {
+      short: new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' }),
+      medium: new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' }),
+      weekday: new Intl.DateTimeFormat(locale, {
+        timeZone: 'UTC',
+        month: 'short',
+        day: 'numeric',
+        weekday: 'short',
+      }),
+    }
+  }
+  let dates = dateFormatters(language)
+  const formatDate = (value: string, width: keyof typeof dates) =>
+    dates[width].format(new Date(value.slice(0, 10) + 'T00:00:00Z'))
+  const shortDate = (value: string) => formatDate(value, 'short')
+  function translateControls() {
+    document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
+    document.title = text('pageTitle')
+    document.querySelectorAll<HTMLElement>('[data-text]').forEach((node) => {
+      node.textContent = text(node.dataset.text as Phrase)
+    })
+    document.querySelectorAll<HTMLElement>('[data-label]').forEach((node) => {
+      node.setAttribute('aria-label', text(node.dataset.label as Phrase))
+    })
+    document.querySelectorAll<HTMLElement>('[data-title]').forEach((node) => {
+      node.title = text(node.dataset.title as Phrase)
+    })
+  }
+  if (requested == null) {
+    picker.value = preference
+    picker.hidden = false
+  }
+  translateControls()
   const colors = { walking: '#008268', vehicle: '#3062d6' }
   const pad = (v: number) => String(v).padStart(2, '0')
   const local = (ms: number, trip: RawTrack) => new Date(ms + trip.offset * 1000).toISOString()
@@ -73,34 +182,44 @@ declare const tracks: RawTrack[]
     preferCanvas: true,
     attributionControl: false,
   })
-  L.control.attribution({ prefix: false }).addTo(map)
+  const credits = L.control.attribution({ prefix: false }).addTo(map)
   L.control.scale({ imperial: false, maxWidth: 90 }).addTo(map)
   const japan = routes.every((t) => {
     const [lat, lon] = t.parts[0][0]
     return lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154
   })
-  const bases: Record<string, string> = {
-    浅色地图: 'pale',
-    标准地图: 'std',
-    卫星与航拍: 'seamlessphoto',
-    无底图: '',
-  }
-  if (!japan) {
-    delete bases['浅色地图']
-    delete bases['卫星与航拍']
-    bases['标准地图'] = 'osm'
-  }
+  const bases: [Phrase, string][] = japan
+    ? [
+        ['pale', 'pale'],
+        ['standard', 'std'],
+        ['aerial', 'seamlessphoto'],
+        ['noBasemap', ''],
+      ]
+    : [
+        ['standard', 'osm'],
+        ['noBasemap', ''],
+      ]
+  let style = bases[0][1]
   let layer: L.TileLayer | undefined
-  function base(name: string) {
+  const attribution = () =>
+    style === 'osm'
+      ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      : '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">' +
+        text('mapSource') +
+        '</a>'
+  function baseMenu() {
+    $('bases').replaceChildren()
+    for (const [key, value] of bases) button('bases', text(key), style === value, () => base(value))
+  }
+  function base(value: string) {
     if (layer) {
       layer.off('tileerror').off('loading').remove()
       layer = undefined
     }
+    style = value
     $('warning').hidden = true
     $('bases').hidden = true
-    $('bases').replaceChildren()
-    for (const n in bases) button('bases', n, name === n, () => base(n))
-    const style = bases[name]
+    baseMenu()
     if (!style) return
     const osm = style === 'osm'
     const url = osm
@@ -110,9 +229,7 @@ declare const tracks: RawTrack[]
         '/{z}/{x}/{y}.' +
         (style === 'seamlessphoto' ? 'jpg' : 'png')
     layer = L.tileLayer(url, {
-      attribution: osm
-        ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        : '出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 · 地理院タイル</a>',
+      attribution: attribution(),
       className: style,
       maxNativeZoom: osm ? 19 : 18,
       maxZoom: 19,
@@ -216,12 +333,14 @@ declare const tracks: RawTrack[]
     refresh()
     if (selected) $('row' + t.id).scrollIntoView({ block: 'nearest' })
   }
-  function draw() {
+  function draw(reframe: boolean) {
     paths.clearLayers()
-    manualView = false
-    bounds = L.latLngBounds([])
-    for (const t of active) for (const line of t.lines) for (const p of line) bounds.extend(p)
-    fit()
+    if (reframe) {
+      manualView = false
+      bounds = L.latLngBounds([])
+      for (const t of active) for (const line of t.lines) for (const p of line) bounds.extend(p)
+      fit()
+    }
     // 先画坐车线路，再画步行，防止短距离步行被盖住。
     const ordered = active
       .slice()
@@ -240,9 +359,9 @@ declare const tracks: RawTrack[]
         line({ color: 'white', opacity: 0.94, weight: weight + 3, interactive: false })
         const path = line({ color, weight, opacity: 0.94, bubblingMouseEvents: false })
         path.bindTooltip(
-          labels[t.mode] +
+          text(t.mode) +
             ' · ' +
-            t.day.slice(5) +
+            shortDate(t.day) +
             ' ' +
             clock(t.start, t).slice(0, 5) +
             ' · ' +
@@ -257,8 +376,8 @@ declare const tracks: RawTrack[]
       const t = active[0],
         color = colors[t.mode]
       for (const [p, title] of [
-        [t.lines[0][0], '起点'],
-        [t.lines.at(-1)!.at(-1)!, '终点'],
+        [t.lines[0][0], text('start')],
+        [t.lines.at(-1)!.at(-1)!, text('end')],
       ] as const) {
         L.circleMarker(p, { color, radius: 6, weight: 3, fillColor: 'white', fillOpacity: 1 })
           .bindTooltip(title)
@@ -266,15 +385,15 @@ declare const tracks: RawTrack[]
       }
     }
   }
-  function refresh() {
-    stop()
+  function refresh(reframe = true) {
+    if (reframe) stop()
     const group = routes.filter((t) => !day || t.day === day)
     if (!group.some((t) => t.mode === mode)) mode = ''
     visible = group.filter((t) => !mode || t.mode === mode)
     active = selected ? [selected] : visible
     $('dates').replaceChildren()
     for (const d of ['', ...days]) {
-      const b = button('dates', d ? d.slice(5).replace('-', '/') : '全部日期', d === day, () => {
+      const b = button('dates', d ? shortDate(d) : text('allDates'), d === day, () => {
         day = d
         selected = null
         refresh()
@@ -290,7 +409,7 @@ declare const tracks: RawTrack[]
       btn.querySelector('b')!.textContent = km(subset)
       btn.disabled = !subset.length
       btn.setAttribute('aria-pressed', String(mode === type))
-      btn.title = labels[type] + ' ' + km(subset) + ' km，点击筛选，再点取消'
+      btn.title = text('modeFilter', { mode: text(type), distance: km(subset) })
       btn.onclick = () => {
         mode = mode === type ? '' : type
         selected = null
@@ -301,49 +420,39 @@ declare const tracks: RawTrack[]
     const first = group[0],
       last = group.at(-1)!,
       end = local(last.end, last).slice(0, 10)
-    $('period').textContent = (first.day + (first.day === end ? '' : '  —  ' + end)).replaceAll('-', '.')
+    const date = (day: string) => formatDate(day, 'medium')
+    $('period').textContent = date(first.day) + (first.day === end ? '' : ' — ' + date(end))
     $('total').textContent = km(group)
     $('count').textContent =
-      mode || selected ? '当前选中 ' + km(active) + ' km' : group.length + ' 组行程'
+      mode || selected
+        ? text('selected', { distance: km(active) })
+        : text(group.length === 1 ? 'oneGroup' : 'groups', { count: group.length })
     const offset = Math.abs(first.offset)
-    $('note').textContent =
-      '当地时间 UTC' +
-      (first.offset >= 0 ? '+' : '−') +
-      pad(Math.floor(offset / 3600)) +
-      ':' +
-      pad((offset / 60) % 60) +
-      ' · 闲逛计入步行，断点不连线'
+    $('note').textContent = text('localTime', {
+      offset:
+        (first.offset >= 0 ? '+' : '−') + pad(Math.floor(offset / 3600)) + ':' + pad((offset / 60) % 60),
+    })
     const scroll = $('trips').scrollTop
     $('trips').replaceChildren()
     for (const d of days) {
       const items = visible.filter((t) => t.day === d)
       if (!items.length) continue
-      const date = new Date(d + 'T00:00:00Z')
       const label = document.createElement('div')
       label.className = 'day'
-      label.innerHTML =
-        '<b>' +
-        (date.getUTCMonth() + 1) +
-        ' 月 ' +
-        date.getUTCDate() +
-        ' 日　周' +
-        '日一二三四五六'[date.getUTCDay()] +
-        '</b><span>' +
-        km(items) +
-        ' km</span>'
+      label.innerHTML = '<b>' + formatDate(d, 'weekday') + '</b><span>' + km(items) + ' km</span>'
       $('trips').append(label)
       for (const t of items) {
         const b = button('trips', '', selected === t, () => choose(t))
         b.className = 'row'
         b.dataset.mode = t.mode
         b.id = 'row' + t.id
-        const next = local(t.end, t).slice(0, 10) !== t.day ? '次日 ' : ''
+        const next = local(t.end, t).slice(0, 10) !== t.day ? text('nextDay') : ''
         const precision = t.end - t.start < 60000 ? 8 : 5
         b.innerHTML =
           '<span class="icon">' +
           icon(t.mode) +
           '</span><span><b>' +
-          labels[t.mode] +
+          text(t.mode) +
           '</b><small>' +
           clock(t.start, t).slice(0, precision) +
           ' – ' +
@@ -352,22 +461,21 @@ declare const tracks: RawTrack[]
           '</small></span><span class="length">' +
           km([t]) +
           ' <em>km</em></span>'
-        b.title =
-          '第 ' +
-          pad(t.id + 1) +
-          ' 组 · ' +
-          clock(t.start, t) +
-          ' – ' +
-          next +
-          clock(t.end, t) +
-          ' · ' +
-          t.parts.length +
-          ' 个连续段'
+        b.title = text(t.parts.length === 1 ? 'oneSegment' : 'segments', {
+          number: pad(t.id + 1),
+          start: clock(t.start, t),
+          end: next + clock(t.end, t),
+          count: t.parts.length,
+        })
       }
     }
-    $('trips').scrollTop = selected ? scroll : 0
-    draw()
-    initPlayer()
+    $('trips').scrollTop = !reframe || selected ? scroll : 0
+    draw(reframe)
+    if (reframe) initPlayer()
+    else {
+      if (current) $('row' + current.id).classList.add('current')
+      updatePlayerText()
+    }
   }
   $('reset').onclick = () => {
     day = ''
@@ -432,6 +540,17 @@ declare const tracks: RawTrack[]
       size = map.getSize()
     return xy.x < 20 || xy.x > size.x - 32 || xy.y < 68 || xy.y > size.y - 104
   }
+  function updatePlayerText() {
+    if (transfer) {
+      const edge = edges[transfer.i]
+      $('now').textContent = text('crossingGap', { time: clock(edge.a[2], edge.t) })
+      return
+    }
+    const edge = edges[edgeIndex]
+    const t = edge?.t ?? active[0]
+    const time = edge ? edge.a[2] + position - edge.begin : t.start
+    $('now').textContent = shortDate(local(time, t)) + '  ' + clock(time, t) + ' · ' + text(t.mode)
+  }
   function seek(ms: number, move = true, index = edgeAt(ms)) {
     transfer = null
     cursor.setRadius(8)
@@ -439,9 +558,7 @@ declare const tracks: RawTrack[]
     edgeIndex = index
     const edge = edges[index],
       t = edge ? edge.t : active[0]
-    const time = edge ? edge.a[2] + position - edge.begin : t.start
-    $('now').textContent =
-      local(time, t).slice(5, 10).replace('-', '/') + '  ' + clock(time, t) + ' · ' + labels[t.mode]
+    updatePlayerText()
     $('progress').textContent = duration(position) + ' / ' + duration(total)
     $('seek').value = String(position)
     const pct = total ? (100 * position) / total : 0
@@ -474,7 +591,7 @@ declare const tracks: RawTrack[]
     seek(edges[i].begin, true, i - 1)
     const center = map.project(map.getCenter(), zoom)
     transfer = { i, zoom, start, end, center, follow: outside(to), elapsed: 0 }
-    $('now').textContent = '切换轨迹段 · ' + clock(b[2], edges[i].t)
+    updatePlayerText()
     return true
   }
   function advanceTransfer(delta: number) {
@@ -492,7 +609,7 @@ declare const tracks: RawTrack[]
     cancelAnimationFrame(frame)
     frame = 0
     $('toggle').innerHTML = icon('play')
-    $('toggle').setAttribute('aria-label', '播放')
+    $('toggle').setAttribute('aria-label', text('play'))
   }
   function tick(now: number) {
     const delta = Math.max(0, now - previous)
@@ -516,7 +633,7 @@ declare const tracks: RawTrack[]
     if (position >= total) seek(0)
     previous = performance.now()
     $('toggle').innerHTML = icon('pause')
-    $('toggle').setAttribute('aria-label', '暂停')
+    $('toggle').setAttribute('aria-label', text('pause'))
     frame = requestAnimationFrame(tick)
   }
   $('seek').oninput = () => {
@@ -528,12 +645,49 @@ declare const tracks: RawTrack[]
     if (document.hidden) stop()
   })
   let ready = false
+  function updateLanguage(next: typeof language) {
+    if (next === language) return
+    const oldAttribution = layer?.getAttribution?.()
+    language = next
+    dates = dateFormatters(next)
+    translateControls()
+    $('toggle').setAttribute('aria-label', text(frame ? 'pause' : 'play'))
+    baseMenu()
+    if (layer && oldAttribution) {
+      credits.removeAttribution(oldAttribution)
+      layer.options.attribution = attribution()
+      credits.addAttribution(layer.options.attribution)
+    }
+    if (ready) refresh(false)
+  }
+  picker.onchange = () => {
+    preference = picker.value
+    try {
+      localStorage.setItem('journal-map-language', preference)
+    } catch {
+      /* In-memory choice. */
+    }
+    updateLanguage(preference === 'system' ? systemLanguage() : fromPrimary(preference))
+  }
+  window.addEventListener('languagechange', () => {
+    if (requested == null && preference === 'system') updateLanguage(systemLanguage())
+  })
+  window.addEventListener('message', (event) => {
+    if (
+      parent !== window &&
+      event.source === parent &&
+      event.origin === location.origin &&
+      event.data?.type === 'journal-map-language'
+    ) {
+      updateLanguage(fromPrimary(event.data.lang))
+    }
+  })
   const resize = new ResizeObserver(() => {
     if (!container.clientWidth || !container.clientHeight) return
     if (!ready) {
       ready = true
       refresh()
-      base(Object.keys(bases)[0])
+      base(style)
     } else if (manualView || touching || frame) {
       map.invalidateSize({ animate: false })
     } else {

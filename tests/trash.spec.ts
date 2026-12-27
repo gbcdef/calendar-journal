@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import sharp from 'sharp'
 import { journal } from './travel-fixture.ts'
 
-test.use({ launchOptions: { executablePath: process.env.CHROMIUM } })
+test.use({ locale: 'zh-CN', launchOptions: { executablePath: process.env.CHROMIUM } })
 
 test('short Web drawer pins one trash entry and opens the read-only diary', async ({ page }) => {
   const app = await journal()

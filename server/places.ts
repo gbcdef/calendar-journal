@@ -1,3 +1,4 @@
+import { nearPlace, type Language } from './locale.ts'
 import { join } from 'node:path'
 import { choose, openIndex, point, type Point, type Candidate } from './nearby.ts'
 import { root, db } from './model.ts'
@@ -25,7 +26,7 @@ const provinces = new Map(maps.ChinaData.features.map(({ properties: p }) => [p.
 const areas = Object.values(maps.ProvinceData).flatMap((m) => m.features)
 
 // Keep reverse geocoding on this server. Never replace the original GPS with a city centroid.
-function localName({ latitude, longitude }: Point) {
+function localName({ latitude, longitude }: Point, language: Language) {
   if (longitude >= 73 && longitude <= 136 && latitude >= 3 && latitude <= 54) {
     const area = areas.find((a) => booleanPointInPolygon([longitude, latitude], a))
     if (area) {
@@ -50,7 +51,7 @@ function localName({ latitude, longitude }: Point) {
       nearest = city
     }
   }
-  if (nearest) return { placeName: nearest.city + ' 附近', localityName: nearest.city }
+  if (nearest) return { placeName: nearPlace(nearest.city, language), localityName: nearest.city }
 }
 
 export const lookup = point.extend({ accuracy: z.number().nonnegative().optional() })
@@ -81,6 +82,7 @@ function recent(owner: number, p: Point): Candidate[] {
       !name.trim() ||
       name.length > 120 ||
       name.endsWith('附近') ||
+      name.startsWith('Near ') ||
       /^[0-9., -]+$/.test(name)
     )
       continue
@@ -91,10 +93,10 @@ function recent(owner: number, p: Point): Candidate[] {
   }
   return out
 }
-export function resolvePlace(p: z.infer<typeof lookup>, owner: number) {
-  const area = localName(p)
-  const { title, road, choices } = choose([...(nearby?.(p) ?? []), ...recent(owner, p)], p.accuracy)
-  const address = [area?.placeName, road].filter(Boolean).join('') || undefined
+export function resolvePlace(p: z.infer<typeof lookup>, owner: number, language: Language = 'zh') {
+  const area = localName(p, language)
+  const { title, road, choices } = choose([...(nearby?.(p) ?? []), ...recent(owner, p)], p.accuracy, language)
+  const address = [area?.placeName, road].filter(Boolean).join(language === 'zh' ? '' : ', ') || undefined
   return {
     ...area,
     placeName: title ?? area?.placeName,

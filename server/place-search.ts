@@ -1,3 +1,5 @@
+import type { Language } from './locale.ts'
+import { JournalError } from './messages.ts'
 import { z } from 'zod'
 import { point, type Point } from './nearby.ts'
 import type { Place } from './places.ts'
@@ -23,40 +25,43 @@ const feature = z.object({
     extent: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
   }),
 })
-const countries = new Intl.DisplayNames(['zh-CN'], { type: 'region' })
+const countries = {
+  zh: new Intl.DisplayNames(['zh-CN'], { type: 'region' }),
+  en: new Intl.DisplayNames(['en'], { type: 'region' }),
+}
 // Some Chinese OSM features carry an ISO subdivision code instead of a province name.
-const chinaStates: Record<string, string> = {
-  AH: '安徽省',
-  BJ: '北京市',
-  CQ: '重庆市',
-  FJ: '福建省',
-  GD: '广东省',
-  GS: '甘肃省',
-  GX: '广西壮族自治区',
-  GZ: '贵州省',
-  HA: '河南省',
-  HB: '湖北省',
-  HE: '河北省',
-  HI: '海南省',
-  HL: '黑龙江省',
-  HN: '湖南省',
-  JL: '吉林省',
-  JS: '江苏省',
-  JX: '江西省',
-  LN: '辽宁省',
-  NM: '内蒙古自治区',
-  NX: '宁夏回族自治区',
-  QH: '青海省',
-  SC: '四川省',
-  SD: '山东省',
-  SH: '上海市',
-  SN: '陕西省',
-  SX: '山西省',
-  TJ: '天津市',
-  XJ: '新疆维吾尔自治区',
-  XZ: '西藏自治区',
-  YN: '云南省',
-  ZJ: '浙江省',
+const chinaStates: Record<string, [string, string]> = {
+  AH: ['安徽省', 'Anhui'],
+  BJ: ['北京市', 'Beijing'],
+  CQ: ['重庆市', 'Chongqing'],
+  FJ: ['福建省', 'Fujian'],
+  GD: ['广东省', 'Guangdong'],
+  GS: ['甘肃省', 'Gansu'],
+  GX: ['广西壮族自治区', 'Guangxi'],
+  GZ: ['贵州省', 'Guizhou'],
+  HA: ['河南省', 'Henan'],
+  HB: ['湖北省', 'Hubei'],
+  HE: ['河北省', 'Hebei'],
+  HI: ['海南省', 'Hainan'],
+  HL: ['黑龙江省', 'Heilongjiang'],
+  HN: ['湖南省', 'Hunan'],
+  JL: ['吉林省', 'Jilin'],
+  JS: ['江苏省', 'Jiangsu'],
+  JX: ['江西省', 'Jiangxi'],
+  LN: ['辽宁省', 'Liaoning'],
+  NM: ['内蒙古自治区', 'Inner Mongolia'],
+  NX: ['宁夏回族自治区', 'Ningxia'],
+  QH: ['青海省', 'Qinghai'],
+  SC: ['四川省', 'Sichuan'],
+  SD: ['山东省', 'Shandong'],
+  SH: ['上海市', 'Shanghai'],
+  SN: ['陕西省', 'Shaanxi'],
+  SX: ['山西省', 'Shanxi'],
+  TJ: ['天津市', 'Tianjin'],
+  XJ: ['新疆维吾尔自治区', 'Xinjiang'],
+  XZ: ['西藏自治区', 'Tibet'],
+  YN: ['云南省', 'Yunnan'],
+  ZJ: ['浙江省', 'Zhejiang'],
 }
 type Properties = z.infer<typeof feature>['properties']
 const defaultZoom: Record<string, number> = {
@@ -89,7 +94,7 @@ function kilometres(a: Point, b: Point) {
 }
 const compact = (s: string) => s.toLowerCase().replace(/[\s，,·]/g, '')
 
-export function placeMatches(input: Search, features: unknown[]) {
+export function placeMatches(input: Search, features: unknown[], language: Language = 'zh') {
   const query = compact(input.query)
   const ranked: { item: PlaceMatch; score: number }[] = []
   for (const [index, value] of features.entries()) {
@@ -98,7 +103,7 @@ export function placeMatches(input: Search, features: unknown[]) {
     const { geometry, properties: p } = parsed.data
     const [longitude, latitude] = geometry.coordinates
     const house =
-      p.housenumber && p.countrycode === 'CN' && /^\d+$/.test(p.housenumber)
+      p.housenumber && language === 'zh' && p.countrycode === 'CN' && /^\d+$/.test(p.housenumber)
         ? p.housenumber + '号'
         : p.housenumber
     const street = [p.street, house].filter(Boolean).join(p.countrycode === 'CN' ? '' : ' ')
@@ -107,9 +112,11 @@ export function placeMatches(input: Search, features: unknown[]) {
     if (!placeName) continue
     const country =
       p.country ??
-      (p.countrycode && /^[A-Z]{2}$/.test(p.countrycode) ? countries.of(p.countrycode) : undefined)
+      (p.countrycode && /^[A-Z]{2}$/.test(p.countrycode) ? countries[language].of(p.countrycode) : undefined)
     const state =
-      p.countrycode === 'CN' && p.state ? (chinaStates[p.state.replace(/^CN-/, '')] ?? p.state) : p.state
+      p.countrycode === 'CN' && p.state
+        ? (chinaStates[p.state.replace(/^CN-/, '')]?.[language === 'zh' ? 0 : 1] ?? p.state)
+        : p.state
     const areas = [country, state, p.city, p.county, p.district, p.locality]
     const region = [...new Set(areas.filter(Boolean))].join(' · ')
     const address = [region, street && street !== placeName ? street : '']
@@ -173,7 +180,7 @@ export function photonUrl({ query, near }: Search) {
   return url
 }
 
-export async function searchPlaces(input: Search) {
+export async function searchPlaces(input: Search, language: Language) {
   try {
     const response = await fetch(photonUrl(input), {
       headers: {
@@ -183,8 +190,8 @@ export async function searchPlaces(input: Search) {
     })
     if (!response.ok) throw Error('Photon unavailable')
     const { features } = z.object({ features: z.array(z.unknown()) }).parse(await response.json())
-    return placeMatches(input, features)
+    return placeMatches(input, features, language)
   } catch {
-    throw Object.assign(new Error('地点搜索暂时无法连接，请稍后重试'), { statusCode: 503 })
+    throw new JournalError('placeSearchUnavailable', 503)
   }
 }

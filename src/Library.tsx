@@ -1,7 +1,8 @@
+import { locale, t } from './i18n'
 import { useRef, useState, useMemo, useLayoutEffect } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Music, Play } from 'lucide-react'
-import { chinese, thumb, type Summary } from './shared'
+import { displayDate, displayMonth, thumb, type Summary } from './shared'
 
 type Tile = { e: Summary; kind: string; photo?: string }
 type MediaRow = { title: string; tiles: Tile[] }
@@ -17,6 +18,7 @@ export function Library({ source, pick }: { source: Summary[]; pick: (e: Summary
   }, [])
   const columns = Math.max(3, Math.floor(width / 160))
   const size = (width - (width > 740 ? 56 : 16) + 5) / columns
+  const currentLocale = locale()
   const rows = useMemo(() => {
     const rows: MediaRow[] = []
     let month = ''
@@ -25,14 +27,14 @@ export function Library({ source, pick }: { source: Summary[]; pick: (e: Summary
       Array.from(e.attachments).forEach((kind, i) => {
         if (kind === '-') return
         if (key !== month || !rows.length || rows[rows.length - 1].tiles.length >= columns) {
-          rows.push({ title: key !== month ? chinese(e.date).replace(/\d+日$/, '') : '', tiles: [] })
+          rows.push({ title: key !== month ? displayMonth(e.date) : '', tiles: [] })
           month = key
         }
         rows[rows.length - 1].tiles.push({ e, kind, photo: thumb(e, i) })
       })
     }
     return rows
-  }, [source, columns])
+  }, [source, columns, currentLocale])
   const v = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroll.current,
@@ -60,9 +62,9 @@ export function Library({ source, pick }: { source: Summary[]; pick: (e: Summary
             >
               {rows[r.index].title && <h3>{rows[r.index].title}</h3>}
               {rows[r.index].tiles.map(({ e, kind, photo }, i) => (
-                <button key={i} title={chinese(e.date)} onClick={() => pick(e)}>
+                <button key={i} title={displayDate(e.date)} onClick={() => pick(e)}>
                   {photo ? (
-                    <img src={photo} loading="lazy" decoding="async" alt={chinese(e.date)} />
+                    <img src={photo} loading="lazy" decoding="async" alt={displayDate(e.date)} />
                   ) : kind === 'a' ? (
                     <Music />
                   ) : kind === 'V' ? (
@@ -71,14 +73,14 @@ export function Library({ source, pick }: { source: Summary[]; pick: (e: Summary
                     'PDF'
                   )}
                   {kind === 'v' && photo && <Play />}
-                  <span>{chinese(e.date)}</span>
+                  <span>{displayDate(e.date)}</span>
                 </button>
               ))}
             </div>
           </div>
         ))}
       </div>
-      {!rows.length && <div className="empty">还没有媒体</div>}
+      {!rows.length && <div className="empty">{t('noMedia')}</div>}
     </div>
   )
 }

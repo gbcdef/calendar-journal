@@ -2149,3 +2149,53 @@ button {
 .trashEntry { display: grid; gap: 4px; text-align: start; justify-content: stretch; }
 .trashRow small { color: #596a79; }
 .trashRow div { display: flex; gap: 12px; }
+
+.languagePicker,
+.login .languagePicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  color: var(--muted);
+}
+.languagePicker svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.languagePicker select {
+  width: auto;
+  min-height: 36px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--text);
+  font: inherit;
+}
+.languagePicker select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.login .languagePicker {
+  align-self: end;
+  margin-bottom: 14px;
+}
+aside .languagePicker {
+  margin: 0 0 10px 9px;
+}
+.writerTitle {
+  overflow-wrap: anywhere;
+}
+.startup {
+  gap: 14px;
+}
+@media (max-width: 500px) {
+  .writer .languagePicker svg {
+    display: none;
+  }
+  .writer .languagePicker select {
+    max-width: 86px;
+  }
+}

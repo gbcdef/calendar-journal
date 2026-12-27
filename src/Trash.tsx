@@ -1,3 +1,4 @@
+import { locale, t, type Notice } from './i18n'
 import { useEffect, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { api, message, Modal, plain, type Item } from './shared'
@@ -18,7 +19,7 @@ export default function Trash({
   const [items, setItems] = useState<TrashItem[]>([])
   const [selection, select] = useState<TrashItem>()
   const [busy, wait] = useState(true),
-    [error, fail] = useState('')
+    [error, fail] = useState<Notice>()
   async function load() {
     const local = await localTrash(account)
     try {
@@ -43,9 +44,9 @@ export default function Trash({
       .finally(() => wait(false))
   }, [account])
   async function change(item: TrashItem, restore: boolean) {
-    if (busy || (!restore && !confirm('永久删除这篇日记？删除后无法恢复。'))) return
+    if (busy || (!restore && !confirm(t('confirmDeleteEntry')))) return
     wait(true)
-    fail('')
+    fail(undefined)
     try {
       const doc = await actOnTrash(account, item, restore)
       if (restore && item.localKey) {
@@ -62,26 +63,30 @@ export default function Trash({
     }
   }
   return (
-    <Modal title="垃圾箱" close={close} className="trashDialog" wide={!!selection}>
+    <Modal title={t('trash')} close={close} className="trashDialog" wide={!!selection}>
       <div className="trashList" hidden={!!selection}>
-        <p>日记移入垃圾箱后保留 30 天。</p>
-        {error && <p role="alert">{error}</p>}
-        {!items.length && !error && <p>{busy ? '正在读取…' : '垃圾箱为空'}</p>}
+        <p>{t('trashRetention')}</p>
+        {error && <p role="alert">{error.text()}</p>}
+        {!items.length && !error && <p>{busy ? t('loading') : t('emptyTrash')}</p>}
         {items.map((item) => (
           <section className="trashRow" key={item.localKey ?? item.id}>
             <button className="trashEntry" disabled={busy} onClick={() => select(item)}>
-              <strong>{plain(item.text ?? '').slice(0, 80) || '空白日记'}</strong>
+              <strong>{plain(item.text ?? '').slice(0, 80) || t('blankEntry')}</strong>
               <small>
                 {item.date.slice(0, 10)} ·{' '}
-                {new Date(item.deletedAt + 30 * 86400000).toLocaleDateString('zh-CN')} 到期
+                {t('expiresOn', {
+                  date: new Date(item.deletedAt + 30 * 86400000).toLocaleDateString(locale(), {
+                    dateStyle: 'medium',
+                  }),
+                })}
               </small>
             </button>
             <div>
               <button disabled={busy} onClick={() => change(item, true)}>
-                恢复
+                {t('restore')}
               </button>
               <button className="danger" disabled={busy} onClick={() => change(item, false)}>
-                永久删除
+                {t('deletePermanently')}
               </button>
             </div>
           </section>
@@ -91,9 +96,9 @@ export default function Trash({
         <>
           <div className="trashBack">
             <button onClick={() => select(undefined)}>
-              <ChevronLeft /> 返回垃圾箱
+              <ChevronLeft /> {t('backToTrash')}
             </button>
-            <span>只读</span>
+            <span>{t('readOnly')}</span>
           </div>
           <TrashReader account={account} selected={selection} />
         </>
@@ -104,7 +109,7 @@ export default function Trash({
 
 function TrashReader({ account, selected }: { account: string; selected: TrashItem }) {
   const [doc, load] = useState<ArticleItem>()
-  const [error, fail] = useState('')
+  const [error, fail] = useState<Notice>()
   useEffect(() => {
     const controller = new AbortController()
     const urls: string[] = []
@@ -163,7 +168,7 @@ function TrashReader({ account, selected }: { account: string; selected: TrashIt
       {doc ? (
         <EntryArticle item={doc} />
       ) : (
-        <p role={error ? 'alert' : 'status'}>{error || '正在读取…'}</p>
+        <p role={error ? 'alert' : 'status'}>{error?.text() || t('loading')}</p>
       )}
     </div>
   )

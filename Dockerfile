@@ -23,6 +23,7 @@ WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data
 COPY --from=production /app/node_modules node_modules
 COPY --from=build /app/dist dist
+COPY --from=build /app/gpx/map/generated.html gpx/map/generated.html
 COPY --from=tracks /app/gpx/target/release/travel-gpx gpx/target/release/travel-gpx
 COPY package.json ./
 COPY server server

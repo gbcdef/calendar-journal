@@ -78,7 +78,7 @@ h1 {
   align-items: center;
   gap: 10px;
 }
-h1 span {
+h1 > span:first-child {
   width: 32px;
   height: 32px;
   display: grid;
@@ -327,7 +327,7 @@ main {
   position: absolute;
   right: 51px;
   top: 52px;
-  width: 112px;
+  width: 144px;
   padding: 4px;
   font-size: 13px;
 }
@@ -513,4 +513,18 @@ main {
   #period {
     margin-top: 5px;
   }
+}
+
+#language {
+  margin: 4px 0;
+  min-height: 32px;
+  background: white;
+  border: 1px solid #dfe6e8;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+}
+#language:focus-visible {
+  outline: 2px solid #3062d6;
+  outline-offset: 2px;
 }

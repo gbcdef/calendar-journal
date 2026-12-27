@@ -1,3 +1,4 @@
+use crate::diagnostic::*;
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, FixedOffset};
 use roxmltree::{Document, Node, ParsingOptions};
@@ -30,20 +31,31 @@ impl Point {
                 .unwrap_or("")
                 .trim(),
         )
-        .context("时间无效或缺少时区")?;
-        let lat: f64 = n.attribute("lat").context("缺少纬度")?.parse()?;
-        let lon: f64 = n.attribute("lon").context("缺少经度")?.parse()?;
+        .context(BAD_TIME)?;
+        let lat: f64 = n
+            .attribute("lat")
+            .context(BAD_LATITUDE)?
+            .parse()
+            .context(BAD_LATITUDE)?;
+        let lon: f64 = n
+            .attribute("lon")
+            .context(BAD_LONGITUDE)?
+            .parse()
+            .context(BAD_LONGITUDE)?;
         ensure!(
             (-90.0..=90.0).contains(&lat) && (-180.0..180.0).contains(&lon),
-            "坐标超出范围"
+            BAD_COORDINATES
         );
         let speed = value("speed")
             .map(str::parse::<f64>)
             .transpose()?
             .map(|v| v * 3.6)
             .filter(|v| v.is_finite() && *v >= 0.);
-        let accuracy = value("accuracy_horizontal").unwrap_or("0").parse::<f64>()?;
-        ensure!(accuracy.is_finite(), "精度无效");
+        let accuracy = value("accuracy_horizontal")
+            .unwrap_or("0")
+            .parse::<f64>()
+            .context(BAD_ACCURACY)?;
+        ensure!(accuracy.is_finite(), BAD_ACCURACY);
         Ok(Self {
             time,
             lat,
@@ -205,7 +217,7 @@ pub fn parse(
 ) -> Result<Vec<Group>> {
     let bytes = std::fs::read(path)?;
     let source = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
-        ensure!(bytes.len() % 2 == 0, "UTF-16 文件不完整");
+        ensure!(bytes.len() % 2 == 0, INCOMPLETE_UTF16);
         let decode = if bytes[0] == 0xff {
             u16::from_le_bytes
         } else {
@@ -215,9 +227,9 @@ pub fn parse(
             .chunks_exact(2)
             .map(|b| decode([b[0], b[1]]))
             .collect::<Vec<_>>();
-        String::from_utf16(&units).context("UTF-16 编码无效")?
+        String::from_utf16(&units).context(BAD_UTF16)?
     } else {
-        String::from_utf8(bytes).context("请使用 UTF-8 或带字节序标记的 UTF-16 文件")?
+        String::from_utf8(bytes).context(BAD_ENCODING)?
     };
     let file = path.file_name().unwrap().to_string_lossy().to_string();
     let doc = Document::parse_with_options(
@@ -228,13 +240,13 @@ pub fn parse(
             ..Default::default()
         },
     )
-    .context("无法解析 GPX，请检查格式或是否包含 DTD")?;
+    .context(BAD_XML)?;
     let root = doc.root_element();
     ensure!(
         root.has_tag_name("gpx")
             && matches!(root.tag_name().namespace(), None | Some(GPX))
             && root.attribute("version").unwrap_or("1.1") == "1.1",
-        "需要 GPX 1.1 格式"
+        BAD_VERSION
     );
     let mut groups = vec![];
     for trk in root.children().filter(|n| n.has_tag_name("trk")) {
@@ -260,7 +272,7 @@ pub fn parse(
                     ns.push_str(&format!(" xmlns:{prefix}=\"{}\"", escape(attr.uri())))
                 }
             }
-            ensure!(ns.len() <= 16384, "命名空间过长");
+            ensure!(ns.len() <= 16384, LONG_NAMESPACE);
             let namespaces: Arc<str> = ns.into();
             let mut points: Vec<Point> = vec![];
             for (i, n) in seg
@@ -269,15 +281,12 @@ pub fn parse(
                 .enumerate()
             {
                 counts.points += 1;
-                ensure!(
-                    !web || counts.points <= 120000,
-                    "旅行超过 12 万个轨迹点，请分批导入"
-                );
+                ensure!(!web || counts.points <= 120000, TRACK_POINT_LIMIT);
                 let p = Point::read(n, &source)
                     .with_context(|| format!("段内第 {} 个轨迹点无效", i + 1))?;
                 if let Some(prev) = points.last().filter(|_| !classified) {
                     let dt = prev.seconds(&p);
-                    ensure!(dt >= 0., "段内时间倒序");
+                    ensure!(dt >= 0., BAD_ORDER);
                     if dt == 0. && prev.lat == p.lat && prev.lon == p.lon {
                         counts.duplicates += 1;
                         continue;
@@ -309,7 +318,7 @@ pub fn parse(
             })
         }
     }
-    ensure!(!groups.is_empty(), "没有轨迹点");
+    ensure!(!groups.is_empty(), NO_POINTS);
     Ok(groups)
 }
 pub fn merge(groups: Vec<Group>, counts: &mut Counts, threshold: f64) -> Vec<Group> {

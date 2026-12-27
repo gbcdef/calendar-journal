@@ -1,10 +1,15 @@
-import { StateField, ChangeSet } from '@codemirror/state'
+import { language, t } from './i18n'
+import { StateField, ChangeSet, Facet } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { marker, references, type MomentAsset } from '../server/moments.ts'
 import type { Item } from './shared'
 export type Asset = Item['media'][number]
 export const dragType = 'application/x-calendar-journal-media'
-export const labels = { photos: '照片', videos: '视频', audios: '录音', pdfAttachments: 'PDF' }
+const mediaKind = { photos: 'photo', videos: 'video', audios: 'audio' } as const
+export const assetLabel = (kind: Asset['kind']) => (kind === 'pdfAttachments' ? 'PDF' : t(mediaKind[kind]))
+export const assetLanguage = Facet.define<ReturnType<typeof language>, ReturnType<typeof language>>({
+  combine: (values) => values[0] ?? 'en',
+})
 
 export function localAsset(file: File): Asset {
   const ext = file.name.split('.').pop()?.toLowerCase() || ''
@@ -39,20 +44,22 @@ type Actions = {
 class MediaWidget extends WidgetType {
   asset: Asset
   actions: Actions
-  constructor(asset: Asset, actions: Actions) {
+  uiLanguage: ReturnType<typeof language>
+  constructor(asset: Asset, actions: Actions, uiLanguage: ReturnType<typeof language>) {
     super()
     this.asset = asset
     this.actions = actions
+    this.uiLanguage = uiLanguage
   }
   eq(other: MediaWidget) {
-    return this.asset.identifier === other.asset.identifier
+    return this.asset.identifier === other.asset.identifier && this.uiLanguage === other.uiLanguage
   }
   toDOM() {
     const { asset } = this
     const wrap = document.createElement('span')
     wrap.className = 'inlineAsset'
     wrap.dataset.asset = asset.identifier
-    wrap.title = '长按拖动，松手放到新位置'
+    wrap.title = t('dragMedia')
     wrap.contentEditable = 'false'
     wrap.draggable = true
     wrap.ondragstart = (e) => {
@@ -63,7 +70,7 @@ class MediaWidget extends WidgetType {
     }
     if (asset.thumb) {
       const img = document.createElement('img')
-      img.alt = labels[asset.kind]
+      img.alt = assetLabel(asset.kind)
       img.loading = 'lazy'
       img.decoding = 'async'
       img.src = asset.thumb.replace('&preview=1', '&preview=small')
@@ -71,17 +78,19 @@ class MediaWidget extends WidgetType {
       wrap.append(img)
     } else {
       const label = document.createElement('span')
-      label.textContent = asset.src ? labels[asset.kind] : '缺失的' + labels[asset.kind]
+      label.textContent = asset.src
+        ? assetLabel(asset.kind)
+        : t('missingAsset', { kind: assetLabel(asset.kind) })
       wrap.append(label)
     }
-    for (const [label, handler] of [
-      ['移动', this.actions.move],
-      ['移除', this.actions.remove],
+    for (const [action, handler] of [
+      ['move', this.actions.move],
+      ['remove', this.actions.remove],
     ] as const) {
       const button = document.createElement('button')
       button.type = 'button'
-      button.title = label + labels[asset.kind]
-      button.textContent = label
+      button.title = t(action === 'move' ? 'moveAsset' : 'removeAsset', { kind: assetLabel(asset.kind) })
+      button.textContent = t(action)
       button.onmousedown = (e) => e.preventDefault()
       button.onclick = (e) => {
         e.preventDefault()
@@ -95,19 +104,24 @@ class MediaWidget extends WidgetType {
 }
 
 export function inlineAssets(actions: Actions) {
-  function decorate(text: string) {
+  function decorate(text: string, uiLanguage: ReturnType<typeof language>) {
     const ranges = references(text).flatMap((r) => {
       const asset = actions.find(r.id)
       return asset
-        ? [Decoration.replace({ widget: new MediaWidget(asset, actions) }).range(r.from, r.to)]
+        ? [Decoration.replace({ widget: new MediaWidget(asset, actions, uiLanguage) }).range(r.from, r.to)]
         : []
     })
     return Decoration.set(ranges)
   }
   // A single atomic region keeps cursor movement and deletion outside the hidden URL.
   const field = StateField.define<DecorationSet>({
-    create: (state) => decorate(state.doc.toString()),
-    update: (old, tr) => (tr.docChanged ? decorate(tr.state.doc.toString()) : old),
+    create: (state) => decorate(state.doc.toString(), state.facet(assetLanguage)),
+    update: (old, tr) => {
+      const uiLanguage = tr.state.facet(assetLanguage)
+      return tr.docChanged || uiLanguage !== tr.startState.facet(assetLanguage)
+        ? decorate(tr.state.doc.toString(), uiLanguage)
+        : old
+    },
     provide: (f) => EditorView.decorations.from(f),
   })
   return [field, EditorView.atomicRanges.of((view) => view.state.field(field))]

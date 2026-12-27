@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import sharp from 'sharp'
 import { journal } from './travel-fixture.ts'
-test.use({ launchOptions: { executablePath: process.env.CHROMIUM } })
+test.use({ locale: 'zh-CN', launchOptions: { executablePath: process.env.CHROMIUM } })
 
 test('a missing calendar module keeps the mobile menu and desktop list usable', async ({ browser }) => {
   const app = await journal()
   const context = await browser.newContext({
+    locale: 'zh-CN',
     serviceWorkers: 'block',
     viewport: { width: 390, height: 844 },
   })
@@ -441,7 +442,7 @@ test.describe('phone', () => {
       const two = await jpeg('b.jpg', '2020:02:01 10:15:12')
       await page.setInputFiles('.pick input', [one, two])
       await expect(page.locator('.photoOption')).toHaveCount(1)
-      await expect(page.locator('.photoOptions')).toContainText('2022-05-04 15:30:15')
+      await expect(page.locator('.photoOptions')).toContainText('2022年5月4日 15:30:15')
       await expect(page.locator('.photoOptions')).toContainText('上海市')
       await expect(date).toHaveValue(before)
       await expect(here).toContainText('北京市')
@@ -506,7 +507,7 @@ test.describe('phone', () => {
           .toBuffer(),
       }
       await page.setInputFiles('.pick input', [third, one])
-      await expect(page.locator('.photoOptions')).toContainText('2024-11-23 11:11:15')
+      await expect(page.locator('.photoOptions')).toContainText('2024年11月23日 11:11:15')
       await expect(page.locator('.photoOptions')).toContainText('北京市')
       await expect(here).toContainText('测试商场')
       await page.getByRole('button', { name: '采用照片信息' }).click()

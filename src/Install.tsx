@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useState, useEffect } from 'react'
 import { Smartphone } from 'lucide-react'
 
@@ -26,11 +27,8 @@ export default function Install() {
   if (!ready)
     return (
       <details className="install">
-        <summary>添加到主屏幕</summary>
-        <p>
-          在手机浏览器的菜单中选择「安装应用」或「添加到主屏幕」。iPhone 请用
-          Safari，轻点「分享」后选择「添加到主屏幕」。
-        </p>
+        <summary>{t('install')}</summary>
+        <p>{t('installHelp')}</p>
       </details>
     )
   return (
@@ -46,7 +44,7 @@ export default function Install() {
       }}
     >
       <Smartphone />
-      添加到主屏幕
+      {t('install')}
     </button>
   )
 }

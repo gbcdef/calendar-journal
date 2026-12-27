@@ -1,3 +1,4 @@
+import { JournalError, type ServerMessage } from './messages.ts'
 import { withoutMedia } from './moments.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
@@ -50,8 +51,13 @@ export function transaction<T>(fn: () => T) {
     throw e
   }
 }
-export function check(value: unknown, message = '参数有误', statusCode = 400): asserts value {
-  if (!value) throw Object.assign(new Error(message), { statusCode })
+export function check(
+  value: unknown,
+  message: ServerMessage = 'invalidArguments',
+  statusCode = 400,
+  detail = '',
+): asserts value {
+  if (!value) throw new JournalError(message, statusCode, detail)
 }
 export const colors = ['#1995e7', '#15ae90', '#9874e3', '#f59b46', '#ea718d', '#586ad4', '#ca9a29']
 export const id = () => randomUUID().replaceAll('-', '').toUpperCase()
@@ -79,9 +85,7 @@ export async function hash(password: string, salt = randomBytes(16).toString('he
 }
 export async function verify(user: User | undefined, password: string) {
   const saved = user?.password || '0'.repeat(32) + ':' + '0'.repeat(128)
-  return (
-    timingSafeEqual(Buffer.from(saved), Buffer.from(await hash(password, saved.split(':')[0]))) && !!user
-  )
+  return timingSafeEqual(Buffer.from(saved), Buffer.from(await hash(password, saved.split(':')[0]))) && !!user
 }
 export function createBook(owner: number, name: string, color?: string) {
   const count = Number(db.prepare('SELECT count(*) n FROM books WHERE owner=?').get(owner)?.n)
@@ -156,14 +160,14 @@ export function get(owner: number, eid: number) {
   const row = db
     .prepare('SELECT * FROM entries WHERE deleted_at IS NULL AND owner=? AND id=?')
     .get(owner, eid) as Row | undefined
-  check(row, '没有找到日记', 404)
+  check(row, 'entryMissing', 404)
   return row
 }
 export function getTrashed(owner: number, eid: number) {
   const row = db
     .prepare('SELECT * FROM entries WHERE owner=? AND id=? AND deleted_at>?')
     .get(owner, eid, Date.now() - trashLifetime) as Row | undefined
-  check(row, '这篇日记已不在垃圾箱中', 404)
+  check(row, 'entryNotInTrash', 404)
   return row
 }
 export function parse(row: Row) {
@@ -171,7 +175,7 @@ export function parse(row: Row) {
 }
 export function local(entry: Entry) {
   const d = DateTime.fromISO(entry.creationDate, { zone: entry.timeZone })
-  check(d.isValid, '无法识别日记日期或时区')
+  check(d.isValid, 'invalidEntryDate')
   return d.toFormat("yyyy-MM-dd'T'HH:mm:ss")
 }
 export function insert(owner: number, book: number, e: Entry, media: Media[]) {

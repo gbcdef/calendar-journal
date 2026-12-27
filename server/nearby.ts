@@ -1,3 +1,4 @@
+import { nearPlace, type Language } from './locale.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'
@@ -65,7 +66,7 @@ export function openIndex(file: string) {
 }
 
 const rank = { mall: 0, residential: 1, site: 2, poi: 3, road: 4, village: 5, journal: 6 }
-export function choose(candidates: Candidate[], accuracy = 0) {
+export function choose(candidates: Candidate[], accuracy = 0, language: Language = 'zh') {
   const ordered = candidates.sort(
     (a, b) =>
       Number(a.kind === 'journal') - Number(b.kind === 'journal') ||
@@ -84,7 +85,7 @@ export function choose(candidates: Candidate[], accuracy = 0) {
   const near = names.find((c) => c.kind !== 'road' && c.kind !== 'journal' && c.metres <= 45)
   const best = accuracy > 120 ? undefined : (building ?? street ?? near)
   // Do not silently assign the nearest shop as the actual venue.
-  const title = best && (best.inside || best.kind === 'road' ? best.name : best.name + '附近')
+  const title = best && (best.inside || best.kind === 'road' ? best.name : nearPlace(best.name, language))
   const selected = new Set<Candidate>()
   for (const c of [
     best,

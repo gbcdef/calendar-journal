@@ -1,3 +1,4 @@
+import { notice, t, type Notice } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, MapPin, Search, X } from 'lucide-react'
 import L from 'leaflet'
@@ -21,7 +22,7 @@ function currentPoint(): Promise<Point | undefined> {
 function Preview({ item }: { item: PlaceMatch }) {
   const container = useRef<HTMLDivElement>(null)
   const [alternate, useAlternate] = useState(false)
-  const [status, setStatus] = useState('正在加载地图…')
+  const [status, setStatus] = useState<Notice | undefined>(() => notice('loadingMap'))
   useEffect(() => {
     const map = L.map(container.current!, {
       minZoom: 2,
@@ -39,17 +40,17 @@ function Preview({ item }: { item: PlaceMatch }) {
       clearTimeout(timer)
       current.off().remove()
       useAlternate(true)
-      setStatus('正在加载备用地图…')
+      setStatus(notice('loadingBackupMap'))
       current = layer('tile.openstreetmap.de', 18)
-        .once('tileload', () => setStatus(''))
-        .on('tileerror', () => setStatus('底图加载不完整，请核对地址和坐标'))
+        .once('tileload', () => setStatus(undefined))
+        .on('tileerror', () => setStatus(notice('incompleteMap')))
         .addTo(map)
     }
     const timer = setTimeout(fallback, 5000)
     current
       .once('tileload', () => {
         clearTimeout(timer)
-        setStatus('')
+        setStatus(undefined)
       })
       .once('tileerror', fallback)
       .addTo(map)
@@ -71,9 +72,9 @@ function Preview({ item }: { item: PlaceMatch }) {
   }, [item])
   return (
     <>
-      <div ref={container} className="placePreview" aria-label="所选地点地图" />
+      <div ref={container} className="placePreview" aria-label={t('selectedPlaceMap')} />
       <small role="status">
-        {status && status + ' · '}
+        {status && status.text() + ' · '}
         {item.latitude.toFixed(6)}, {item.longitude.toFixed(6)}
         {alternate && (
           <>
@@ -105,7 +106,7 @@ export default function PlaceSearch({
   const [query, type] = useState('')
   const [results, show] = useState<PlaceMatch[]>([])
   const [selected, pick] = useState<PlaceMatch>()
-  const [status, notify] = useState('')
+  const [status, notify] = useState<Notice>()
   const [busy, wait] = useState(false)
   const active = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
@@ -122,14 +123,13 @@ export default function PlaceSearch({
     active.current = controller
     wait(true)
     show([])
-    notify('正在获取当前位置…')
+    notify(notice('findingPosition'))
     try {
       const current = await currentPoint()
       if (controller.signal.aborted) return
       const near =
-        current ??
-        (fallback ? { latitude: fallback.latitude, longitude: fallback.longitude } : undefined)
-      notify('正在搜索…')
+        current ?? (fallback ? { latitude: fallback.latitude, longitude: fallback.longitude } : undefined)
+      notify(notice('searching'))
       const matches = await api<PlaceMatch[]>(
         'place/search',
         { query: query.trim(), near },
@@ -140,12 +140,12 @@ export default function PlaceSearch({
       show(matches)
       notify(
         !matches.length
-          ? '没有找到地点，试试添加城市或街道名'
+          ? notice('placeNotFound')
           : current
-            ? '优先显示当前位置附近的结果'
+            ? notice('nearCurrentResults')
             : near
-              ? '定位不可用，优先显示日记位置附近的结果'
-              : '定位不可用，按地址匹配',
+              ? notice('nearEntryResults')
+              : notice('matchingAddressResults'),
       )
     } catch (e) {
       if (!controller.signal.aborted) notify(message(e))
@@ -157,19 +157,19 @@ export default function PlaceSearch({
     <dialog
       ref={dialog}
       className="placeSearch"
-      aria-label="搜索地点"
+      aria-label={t('placeSearch')}
       onCancel={close}
       onKeyDown={(e) => e.stopPropagation()}
       onChange={(e) => e.stopPropagation()}
     >
       <div className="placeSearchTitle">
         {selected && (
-          <button type="button" aria-label="返回搜索结果" onClick={() => pick(undefined)}>
+          <button type="button" aria-label={t('backToPlaceResults')} onClick={() => pick(undefined)}>
             <ChevronLeft />
           </button>
         )}
-        <strong>{selected ? '确认位置' : '搜索地点'}</strong>
-        <button type="button" aria-label="关闭地点搜索" onClick={close}>
+        <strong>{selected ? t('confirmLocation') : t('placeSearch')}</strong>
+        <button type="button" aria-label={t('closePlaceSearch')} onClick={close}>
           <X />
         </button>
       </div>
@@ -186,7 +186,7 @@ export default function PlaceSearch({
               choose({ latitude, longitude, placeName, address, localityName })
             }}
           >
-            使用此位置
+            {t('useLocation')}
           </button>
         </>
       ) : (
@@ -195,8 +195,8 @@ export default function PlaceSearch({
             <input
               autoFocus
               type="search"
-              aria-label="地点名称或地址"
-              placeholder="输入地点名称或地址"
+              aria-label={t('placeOrAddress')}
+              placeholder={t('enterPlaceOrAddress')}
               maxLength={160}
               value={query}
               onChange={(e) => {
@@ -204,7 +204,7 @@ export default function PlaceSearch({
                 wait(false)
                 type(e.target.value)
                 show([])
-                notify('')
+                notify(undefined)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -215,7 +215,7 @@ export default function PlaceSearch({
             />
             <button
               type="button"
-              aria-label="搜索地址"
+              aria-label={t('findAddress')}
               className="primary"
               onClick={search}
               disabled={busy || !query.trim()}
@@ -223,7 +223,7 @@ export default function PlaceSearch({
               <Search />
             </button>
           </div>
-          {status && <small role="status">{status}</small>}
+          {status && <small role="status">{status.text()}</small>}
           <div className="placeResults">
             {results.map((item) => (
               <button
@@ -242,9 +242,9 @@ export default function PlaceSearch({
         </>
       )}
       <small className="placeCredits">
-        搜索时向 Photon 发送关键词和大致区域。©{' '}
+        {t('placeSearchPrivacy')}{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-          OpenStreetMap 贡献者
+          {t('osmContributors')}
         </a>
       </small>
     </dialog>

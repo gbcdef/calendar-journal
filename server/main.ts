@@ -1,3 +1,5 @@
+import { JournalError, serverText } from './messages.ts'
+import { requestLanguage } from './locale.ts'
 import { searchInput, searchPlaces } from './place-search.ts'
 import { travelRoutes } from './travel.ts'
 import { locationInput, lookup, resolvePlace } from './places.ts'
@@ -102,21 +104,32 @@ app.setErrorHandler((err, req, res) => {
   const e = err as Error & { statusCode?: number }
   const status = e instanceof z.ZodError ? 400 : e.statusCode || 500
   if (status >= 500) console.error(req.routeOptions.url, e.name)
-  res.status(status).send({
-    error:
-      status >= 500
-        ? '操作失败，请稍后再试'
+  const language = requestLanguage(req.headers['accept-language'])
+  const key =
+    e instanceof JournalError
+      ? e.messageKey
+      : status === 429
+        ? 'rateLimited'
         : e instanceof z.ZodError
-          ? '请检查输入格式、名称和密码长度'
-          : e.message,
-  })
+          ? 'invalidInput'
+          : status >= 500
+            ? 'serverFailure'
+            : 'invalidArguments'
+  const detail = e instanceof JournalError ? e.detail : ''
+  res
+    .header('Content-Language', language)
+    .header('Vary', 'Accept-Language')
+    .header('Cache-Control', 'no-store')
+    .header('X-Journal-Message', key)
+    .status(status)
+    .send({ error: serverText(key, language) + detail })
 })
 app.addHook('onRequest', async (req) => {
   if (!['GET', 'HEAD'].includes(req.method)) {
     check(
       req.headers['x-journal'] === '1' &&
         (!req.headers.origin || new URL(req.headers.origin).host === req.host),
-      '无效的请求来源',
+      'invalidOrigin',
       403,
     )
   }
@@ -140,7 +153,7 @@ app.post('/api/calendar-journal/login', throttle, async (req, res) => {
   const { name, password } = credentials.parse(req.body)
   const u = findUser(name)
   const valid = await verify(u, password)
-  check(u && valid, '用户名或密码不正确', 401)
+  check(u && valid, 'invalidCredentials', 401)
   req.session.regenerate()
   req.session.set('uid', u.id)
   req.session.set('version', u.version)
@@ -152,7 +165,7 @@ app.post('/api/calendar-journal/logout', async (req, res) => {
 })
 const numeric = z.coerce.number().int().positive()
 const params = (r: FastifyRequest) => z.object({ id: numeric }).parse(r.params).id
-const admin = (r: FastifyRequest) => check(r.isAdmin, '需要管理员权限', 403)
+const admin = (r: FastifyRequest) => check(r.isAdmin, 'adminRequired', 403)
 const changing = new Set<number>()
 await app.register(
   async (api) => {
@@ -160,7 +173,7 @@ await app.register(
       res.header('Cache-Control', 'private, no-store')
       const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.session.get('uid') ?? -1) as
         User | undefined
-      check(u && u.version === req.session.get('version'), '请重新登录', 401)
+      check(u && u.version === req.session.get('version'), 'sessionExpired', 401)
       req.owner = u.id
       req.isAdmin = !!u.admin
     })
@@ -187,8 +200,12 @@ await app.register(
       return (rows as ReturnType<typeof get>[]).map((row) => view(row))
     })
     api.get('/entries/:id', async (req) => view(get(req.owner, params(req))))
-    api.post('/place/search', throttle, async (req) => searchPlaces(searchInput.parse(req.body)))
-    api.post('/place', async (req) => resolvePlace(lookup.parse(req.body), req.owner))
+    api.post('/place/search', throttle, async (req) =>
+      searchPlaces(searchInput.parse(req.body), requestLanguage(req.headers['accept-language'])),
+    )
+    api.post('/place', async (req) =>
+      resolvePlace(lookup.parse(req.body), req.owner, requestLanguage(req.headers['accept-language'])),
+    )
     api.post('/snippets', async (req) => snippets(req.owner, z.array(numeric).max(80).parse(req.body)))
     api.post('/search', async (req) =>
       searchEntries(req.owner, z.object({ q: z.string().trim().min(1).max(1024) }).parse(req.body).q),
@@ -213,7 +230,7 @@ await app.register(
       admin(req)
       const { name, password } = credentials.parse(req.body)
       const digest = await hash(password)
-      check(!findUser(name), '该用户名已存在', 409)
+      check(!findUser(name), 'usernameExists', 409)
       db.prepare('INSERT INTO users(name,password) VALUES(?,?)').run(name, digest)
       return { ok: true }
     })
@@ -227,13 +244,13 @@ await app.register(
         .parse(req.body)
       const target = user ?? req.owner
       const u = db.prepare('SELECT * FROM users WHERE id=?').get(target) as User | undefined
-      check(u, '用户不存在', 404)
+      check(u, 'userMissing', 404)
       if (target !== req.owner) admin(req)
-      else check(await verify(u, current || ''), '当前密码错误', 403)
+      else check(await verify(u, current || ''), 'incorrectPassword', 403)
       const changed = db
         .prepare('UPDATE users SET password=?, version=version+1 WHERE id=? AND version=?')
         .run(await hash(password), target, u.version)
-      check(changed.changes, '密码已变更，请重新登录', 409)
+      check(changed.changes, 'passwordChanged', 409)
       if (target === req.owner) req.session.set('version', u.version + 1)
       return { ok: true }
     })
@@ -241,13 +258,12 @@ await app.register(
       const { name, color } = bookSchema.parse(req.body)
       const bid = z.object({ id: numeric.optional() }).parse(req.body).id
       const all = books(req.owner)
-      check(!all.some((b) => b.name === name && b.id !== bid), '日记本重名', 409)
+      check(!all.some((b) => b.name === name && b.id !== bid), 'duplicateNotebook', 409)
       if (!bid) return { id: createBook(req.owner, name, color) }
       check(
-        db
-          .prepare('UPDATE books SET name=?,color=? WHERE owner=? AND id=?')
-          .run(name, color, req.owner, bid).changes,
-        '日记本不存在',
+        db.prepare('UPDATE books SET name=?,color=? WHERE owner=? AND id=?').run(name, color, req.owner, bid)
+          .changes,
+        'notebookMissing',
         404,
       )
       return { id: bid }
@@ -259,20 +275,20 @@ await app.register(
             'DELETE FROM books WHERE owner=? AND id=? AND NOT EXISTS(SELECT 1 FROM entries WHERE book=books.id)',
           )
           .run(req.owner, params(req)).changes,
-        '只能删除空日记本',
+        'notebookNotEmpty',
       )
       return { ok: true }
     })
     api.post('/import', async (req) => {
-      check(!changing.has(req.owner), '已有导入任务', 409)
+      check(!changing.has(req.owner), 'importInProgress', 409)
       changing.add(req.owner)
       try {
         const { files } = await req.saveRequestFiles({ limits: { files: 1, fileSize: 8 * 1024 ** 3 } })
-        check(files.length === 1 && !files[0].file.truncated, '请上传一个不超过 8 GiB 的 ZIP 文件')
+        check(files.length === 1 && !files[0].file.truncated, 'dayOneZipRequired')
         return await importZip(req.owner, files[0].filepath)
       } catch (e) {
         if (e instanceof z.ZodError || !(e as { statusCode?: number }).statusCode)
-          check(false, '导入失败，请检查 ZIP 是否完整、包含未加密的 Day One JSON 和支持的媒体格式')
+          check(false, 'dayOneImportFailed')
         throw e
       } finally {
         changing.delete(req.owner)
@@ -300,13 +316,13 @@ await app.register(
           preview?: string
         }
         const expected = revision ?? (trashed ? v : undefined)
-        if (expected !== undefined) check(Number(expected) === row.rev, '附件已有更新，请同步日记', 409)
+        if (expected !== undefined) check(Number(expected) === row.rev, 'attachmentChanged', 409)
         const media = parse(row).media
         const m = asset ? media.find((m) => m.identifier === asset) : media[index]
-        check(m?.file, '附件缺失', 404)
+        check(m?.file, 'attachmentMissing', 404)
         if (size) {
           const source = m.kind === 'photos' ? m.file : m.poster
-          check(source, '无预览', 404)
+          check(source, 'previewMissing', 404)
           const dest = await preview(req.owner, source, size === 'small')
           return res.type('image/jpeg').send(createReadStream(dest))
         }
@@ -321,7 +337,7 @@ await app.register(
       const { star, pin, rev } = z
         .object({ star: z.boolean().optional(), pin: z.boolean().optional(), rev: numeric })
         .parse(req.body)
-      check(row.rev === rev, '日记已有更新，请刷新', 409)
+      check(row.rev === rev, 'entryChanged', 409)
       entry.starred = star ?? entry.starred
       entry.isPinned = pin ?? entry.isPinned
       entry.modifiedDate = new Date().toISOString()
@@ -347,8 +363,8 @@ await app.register(
           const row = db
             .prepare('SELECT rev FROM entries WHERE owner=? AND id=? AND deleted_at IS NOT NULL')
             .get(req.owner, id)
-          check(row, '这篇日记已不在垃圾箱中', 404)
-          check(row.rev === rev, '垃圾箱已更新，请刷新', 409)
+          check(row, 'entryNotInTrash', 404)
+          check(row.rev === rev, 'trashChanged', 409)
           if (action === 'restore') {
             db.prepare('UPDATE entries SET deleted_at=NULL,rev=rev+1 WHERE owner=? AND id=?').run(
               req.owner,
@@ -363,7 +379,7 @@ await app.register(
     }
     api.delete('/entries/:id', async (req) => {
       const row = get(req.owner, params(req))
-      check(row.rev === z.object({ rev: numeric }).parse(req.body).rev, '日记已有更新，请刷新', 409)
+      check(row.rev === z.object({ rev: numeric }).parse(req.body).rev, 'entryChanged', 409)
       db.prepare('UPDATE entries SET deleted_at=?,rev=rev+1 WHERE id=?').run(Date.now(), row.id)
       return { ok: true }
     })
@@ -378,20 +394,20 @@ await app.register(
           deletedAt: z.number().int().positive().optional(),
         })
         .parse(req.body)
-      check(findUser(body.account)?.id === req.owner, '账号已切换，请重新打开日记', 409)
+      check(findUser(body.account)?.id === req.owner, 'accountChanged', 409)
       return transaction(() => {
         const receipt = db
           .prepare('SELECT seq,entry,rev FROM editor_saves WHERE owner=? AND writer=?')
           .get(req.owner, writer)
         if (receipt?.seq === 0) return { id: receipt.entry }
         const id = receipt?.entry ?? body.id
-        check(!body.id || id === body.id, '草稿与日记不匹配', 409)
+        check(!body.id || id === body.id, 'draftMismatch', 409)
         if (id) {
           const row = db
             .prepare('SELECT rev,deleted_at FROM entries WHERE owner=? AND id=?')
             .get(req.owner, id)
           if (row && row.deleted_at === null) {
-            check(row.rev === (receipt?.rev ?? body.rev), '日记已有更新，请刷新后重试', 409)
+            check(row.rev === (receipt?.rev ?? body.rev), 'staleEntry', 409)
             db.prepare('UPDATE entries SET deleted_at=?,rev=rev+1 WHERE owner=? AND id=?').run(
               Math.min(Date.now(), body.deletedAt ?? Date.now()),
               req.owner,
@@ -442,12 +458,12 @@ await app.register(
         .parse(raw)
       check(
         books(req.owner).some((b) => b.id === d.book),
-        '请选择日记本',
+        'notebookRequired',
       )
       const dt = DateTime.fromISO(d.date, { zone: d.zone })
-      check(dt.isValid, '日期无效')
+      check(dt.isValid, 'invalidDate')
       const save = d.autosave
-      if (save) check(findUser(save.account)?.id === req.owner, '账号已切换，请重新打开日记', 409)
+      if (save) check(findUser(save.account)?.id === req.owner, 'accountChanged', 409)
       const receipt = () =>
         save
           ? (db
@@ -456,26 +472,26 @@ await app.register(
               { seq: number; entry: number; rev: number; removed: string } | undefined)
           : undefined
       const last = receipt()
-      check(last?.seq !== 0, '这篇日记已删除', 409)
+      check(last?.seq !== 0, 'entryDeleted', 409)
       const entryId = last?.entry ?? d.id
-      check(!d.id || entryId === d.id, '草稿与日记不匹配', 409)
+      check(!d.id || entryId === d.id, 'draftMismatch', 409)
       // Mobile outbox records are immutable. A lost response can be acknowledged
       // even after another client has edited or deleted the committed entry.
       if (save?.replay && last?.seq === save.seq) return { id: last.entry, rev: last.rev }
       const row = entryId ? get(req.owner, entryId) : undefined
       if (last && save) {
-        check(row?.rev === last.rev && save.seq >= last.seq, '日记已有更新，已保留本机草稿', 409)
+        check(row?.rev === last.rev && save.seq >= last.seq, 'draftConflict', 409)
         if (save.seq === last.seq) return { id: last.entry, rev: last.rev }
       }
       const expectedRev = last?.rev ?? d.rev
-      if (row) check(row.rev === expectedRev, '日记已有更新，已保留本机草稿', 409)
+      if (row) check(row.rev === expectedRev, 'draftConflict', 409)
       const source = !row && save?.copyFrom ? get(req.owner, save.copyFrom) : undefined
       const copy = source ? parse(source) : undefined
       const original = row ? parse(row) : copy
       if (copy) {
         check(
           d.keep.every((identifier) => copy.media.some((m) => m.identifier === identifier)),
-          '原日记的附件已变更，请检查草稿附件',
+          'sourceMediaChanged',
           409,
         )
         copy.entry.uuid = id()
@@ -501,7 +517,7 @@ await app.register(
           ids.size === files.length &&
             ids.size === d.uploadIds.length &&
             (!!last || !!copy || !original?.media.some((m) => ids.has(m.identifier))),
-          '附件标识不匹配',
+          'mediaIdMismatch',
         )
       }
       const e: Entry = original?.entry ?? {
@@ -529,10 +545,10 @@ await app.register(
       using uploads = new MediaBatch()
       for (const [i, upload] of files.entries()) {
         if ((last || copy) && d.uploadIds && previousIds.has(d.uploadIds[i])) continue
-        check(!upload.file.truncated, '附件过大')
+        check(!upload.file.truncated, 'oversizedAttachment')
         const ext = extname(upload.filename).slice(1).toLowerCase()
         const kind = kinds.find((k) => extensions[k].includes(ext))
-        check(kind, '不支持此附件格式')
+        check(kind, 'unsupportedMedia')
         const { file, md5, path } = await uploads.store(
           req.owner,
           createReadStream(upload.filepath),
@@ -561,7 +577,7 @@ await app.register(
           media.length ||
           (save && row) ||
           (original && !original.entry.text && !original.media.length),
-        '请填写正文或添加媒体',
+        'emptyEntry',
       )
       if (copy || body !== e.text || removed.length || files.length) {
         delete e.richText
@@ -594,8 +610,8 @@ await app.register(
         // File I/O can yield to another request, so recheck inside the SQLite transaction.
         const latest = receipt()
         if (save && latest?.seq === save.seq) return { id: latest.entry, rev: latest.rev }
-        check(latest?.seq === last?.seq, '更新正在同步，请重试', 409)
-        if (source) check(get(req.owner, source.id).rev === source.rev, '原日记已有更新', 409)
+        check(latest?.seq === last?.seq, 'concurrentSave', 409)
+        if (source) check(get(req.owner, source.id).rev === source.rev, 'sourceEntryChanged', 409)
         uploads.publish()
         let eid = entryId
         if (eid) {
@@ -603,16 +619,8 @@ await app.register(
             .prepare(
               'UPDATE entries SET raw=?,media=?,book=?,local=?,rev=rev+1 WHERE id=? AND owner=? AND rev=? AND deleted_at IS NULL',
             )
-            .run(
-              JSON.stringify(e),
-              JSON.stringify(media),
-              d.book,
-              local(e),
-              eid,
-              req.owner,
-              expectedRev!,
-            )
-          check(updated.changes, '日记已有更新，请刷新后重试', 409)
+            .run(JSON.stringify(e), JSON.stringify(media), d.book, local(e), eid, req.owner, expectedRev!)
+          check(updated.changes, 'staleEntry', 409)
         } else eid = insert(req.owner, d.book, e, media)
         const rev = entryId ? expectedRev! + 1 : 1
         if (save)

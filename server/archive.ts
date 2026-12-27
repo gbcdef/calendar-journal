@@ -33,7 +33,7 @@ export const directory = (owner: number) => join(root, 'media', String(owner))
 export class MediaBatch {
   private paths = new Map<string, string>()
   async store(owner: number, stream: Readable, ext: string, kind: Kind) {
-    check(extensions[kind].includes(ext), '不支持附件格式 ' + ext)
+    check(extensions[kind].includes(ext), 'unsupportedAttachment', 400, ' ' + ext)
     const dir = directory(owner)
     mkdirSync(dir, { recursive: true })
     const temp = join(dir, id()),
@@ -123,10 +123,7 @@ export async function importZip(owner: number, path: string) {
     for await (const f of zip.eachEntry()) {
       if (f.fileName.includes('__MACOSX/') || f.fileName.endsWith('/')) continue
       bytes += f.uncompressedSize
-      check(
-        ++count <= 100000 && bytes <= 16 * 1024 ** 3 && !f.isEncrypted(),
-        '请使用 16 GiB 以内的未加密导出包',
-      )
+      check(++count <= 100000 && bytes <= 16 * 1024 ** 3 && !f.isEncrypted(), 'invalidArchive')
       const p = pathInfo(f.fileName)
       if (p.ext.toLowerCase() === '.json') docs.push(f)
       else index.set((basename(p.dir) + '/' + p.name).toLowerCase(), f)
@@ -159,7 +156,7 @@ export async function importZip(owner: number, path: string) {
     const pending = new Map<string, { e: Entry; media: Media[] }[]>()
     const stats = { books: 0, added: 0, skipped: 0, media: 0, missing: 0 }
     for (const doc of docs) {
-      check(doc.uncompressedSize < 128 * 1024 ** 2, '单份 JSON 过大')
+      check(doc.uncompressedSize < 128 * 1024 ** 2, 'oversizedJson')
       const obj: unknown = JSON.parse(
         (await text(await zip.openReadStreamPromise(doc))).replace(/^\uFEFF/, ''),
       )
@@ -193,7 +190,7 @@ export async function importZip(owner: number, path: string) {
         pending.get(name)!.push({ e, media: media.sort((a, b) => a.position - b.position) })
       }
     }
-    check(pending.size, '未找到 Day One JSON 日记本')
+    check(pending.size, 'missingDayOneJson')
     return transaction(() => {
       batch.publish()
       const existing = books(owner)
