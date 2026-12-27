@@ -2,6 +2,8 @@
 
 自托管私人日记，提供 Web/PWA 和原生 Android 客户端。网页桌面端采用日记本、时间列表和阅读区三栏布局，手机端分步浏览。支持日期和月历定位、星标与置顶、全文子串检索、标签、地点与天气展示、Markdown 编辑与预览、照片拼图与原图灯箱、音视频播放和 PDF 附件。
 
+[日迹官网 · 产品截图与功能介绍](https://gbcdef.github.io/calendar-journal/)
+
 开始迭代时先读[项目记忆](docs/project-memory.md)，其中记录模块边界、同步协议、兼容约束和验收路径。部署人员还可查阅[运维与回滚说明](deploy/README.md)。
 
 前后端均使用 TypeScript 严格模式。Node.js 24 直接运行可擦除类型的服务端代码，SQLite 使用 node:sqlite。复用 [Fastify](https://github.com/fastify/fastify) 的会话、限速、multipart、静态文件与分段下载插件，以及 [CodeMirror](https://github.com/uiwjs/react-codemirror)、[react-markdown](https://github.com/remarkjs/react-markdown)、[DayPicker](https://github.com/gpbl/react-day-picker)、[React Photo Album](https://github.com/igordanchenko/react-photo-album)、[Yet Another React Lightbox](https://github.com/igordanchenko/yet-another-react-lightbox) 和 sharp。资源随应用构建，无需托管账户或远程 CDN。

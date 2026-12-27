@@ -63,6 +63,8 @@ flutter build apk --debug --no-pub
 
 ## 发布与维护
 
+2026-12-27 新增独立的[日迹官网](https://gbcdef.github.io/calendar-journal/)。源码在 `site/`，Pages 工作流只上传该目录，从 `main` 的官网改动自动发布。用 Chromium 桌面、Android 视口和 WebKit iPhone 视口检查了项目子路径、键盘与触屏预览、常见问题、响应式布局和资源请求。截图来自隔离 Web 实例和 Android 模拟器，iOS 产品入口为浏览器与 PWA。发布记录见 [GitHub Actions](https://github.com/gbcdef/calendar-journal/actions/workflows/pages.yml)，素材、预览与发布回退见[官网维护说明](product-site.md)。
+
 2026-12-27 为公开仓确认源码许可。Web/PWA、服务端、Flutter/Android、Rust 及其他自有代码统一采用 `AGPL-3.0-only`。根目录 [LICENSE](../LICENSE) 的英文全文与 GitHub Choose a License 收录的文本逐字节一致，并按 SPDX 文本核对全部条款。验证范围为源码许可和 npm、Cargo 元数据。Flutter 客户端的许可随仓库声明，第三方材料按各自条件分发，二进制产物的依赖与署名在实际分发前核对。[第三方声明](third-party-notices.md)
 
 Web 更新与 Android 发布共用 `scripts/local-release.ts`，从仓库私有 `.env` 读取指定选项并提供演练。Vite 禁用项目环境变量注入，公开静态资源和 Docker 构建上下文使用白名单。安装包使用的签名证书和显式启用的预填地址可从产物读取。
