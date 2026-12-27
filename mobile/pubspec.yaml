@@ -1,0 +1,37 @@
+name: calendar_journal
+description: 日迹移动日记
+publish_to: none
+version: 1.5.3+11
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.50.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  sqflite_common_ffi: ^2.4.8
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  uuid: ^4.7.0
+  crypto: ^3.0.8
+  file_picker: ^13.6.1
+  geolocator: ^14.2.0
+  flutter_secure_storage: ^11.2.0
+  flutter_markdown_plus: ^1.1.0
+  flutter_timezone: ^5.1.1
+  open_filex: ^5.0.0
+  native_exif: ^0.8.0
+  material_ui: ^1.13.0
+  flutter_svg: ^2.6.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  image_picker: ^1.2.4
+  image_picker_android: ^0.8.13+26
+  image_picker_platform_interface: ^2.11.2
+  url_launcher: ^6.3.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true

@@ -1,0 +1,70 @@
+# 日迹项目记忆
+
+本页记录产品约定、存储兼容性和公开源码的验证范围。开发和回归使用合成样本及隔离实例。
+
+## 产品与模块
+
+日迹是自托管的私密日记。目标是接近 Day One 的原生浏览和编辑手感，保留多个日记本、日历补记、Markdown 与正文内媒体、读写离线恢复，以及独立的旅行足迹。已有 Day One 用户通过 JSON ZIP 迁移。服务由管理员建号，按账号隔离。
+
+| 位置 | 责任与证据 |
+| --- | --- |
+| `src/` | React Web/PWA。`main.tsx` 从轻量索引加载摘要和全文，`Editor.tsx` 和 `drafts.ts` 处理草稿及同步。`vite.config.ts` 配置 Workbox，应用外壳可缓存，登录后的 API 数据由应用按需访问。 |
+| `server/` | Fastify 路由、会话、SQLite 和文件。`main.ts` 管理 API 和修订校验，`model.ts` 写事务、初始化及升级表，`archive.ts` 管理 Day One ZIP、媒体及预览。 |
+| `mobile/` | Flutter 界面与 Android 宿主。`lib/core/journal.dart` 管理按账号分区的 SQLite、草稿、同步和垃圾箱，`lib/core/api.dart` 使用同一服务协议，`lib/main.dart` 通过系统安全存储恢复会话。 |
+| `gpx/`、`scripts/build-map.ts` | Rust 可执行程序处理、分类和导出轨迹。Leaflet 模板由 TypeScript 脚本同时供 Web 服务和 Android 构建使用。新旧轨迹 HTML 的数据兼容由 `server/travel.ts` 和移动端地图实现维护。 |
+| `scripts/build-places.py`、`server/places.ts`、`server/place-search.ts` | PBF 可重建 SQLite R*Tree。坐标反查在本地完成。主动提交地址关键词时以 Photon 查询，参考坐标以 0.25 度取整，精确距离在服务内排序。浏览地图时底图提供方可看到瓦片区域与连接信息。 |
+| `compose.yaml`、`compose.override.yaml`、`Dockerfile`、`deploy/` | 单个服务镜像及运行合同。各实例独立管理运行配置、代理和备份。 |
+
+## 数据流与必须保留的行为
+
+- Web 编辑把正文、字段和附件写入 IndexedDB，重连后同步。Web Locks 协调同浏览器并发，只有服务端确认后才标记已保存。PWA 缓存更新需考虑已打开页面的懒加载资源。
+- Android 依据登录索引中的 `mobileSync: 1` 与条目 `rev`，经 `/api/calendar-journal/sync/read` 批量更新本地正文，未缓存原件按需读。草稿及附件写入本机后固定不可变 outbox 请求。失败重试复用写入标识和序号，收到回执后才能提交后续编辑。`pendingAddress` 随草稿保留，在后续前台同步前重试位置解析。
+- 服务端用 `(owner, writer)` 标识 `editor_saves` 回执，将条目与回执放在同一 SQLite 事务。重复 `seq` 返回原回执，`rev` 冲突时保留本地稿，交由用户核对。`seq = 0` 表示取消，阻止迟到的创建请求。草稿删除、软删除、恢复和永久删除由客户端按现有版本及回执机制操作，垃圾箱保留 30 天。清理附件时核对账号内共享引用。
+- 垃圾箱入口固定在 Android 抽屉和 Web/PWA 侧栏最底部。日记本较多时，菜单主体独立滚动。垃圾箱列表可打开完整的只读正文和附件，并可在列表恢复或永久删除。Android 复用 `EntryPage.trash`，正文的常规链接通过系统打开。Web/PWA 复用 `EntryArticle`，原设备上的垃圾箱草稿从 IndexedDB 读取本机快照和附件。
+- 服务端通过 `GET /trash/:id` 和 `GET /trash/:id/media/:index`（均在 `/api/calendar-journal/` 下）提供账号内、保留期内的只读访问。垃圾箱附件沿用原件、预览、修订和 Range 下载合同。普通日记读写入口及编辑事务仅处理有效日记，恢复后可按新修订号编辑。浏览垃圾箱不会打开编辑器或创建草稿。其他设备删除前已存在的本机草稿按原冲突流程处理。垃圾箱里的服务端正文和未下载的附件需要服务器同步升级。
+- 定位选择允许精确坐标和手动候选，改显示名称时保留原坐标。Web 处理独立批次的首图时间与 GPS，并允许读取同一 JPEG 中相符的内嵌 EXIF。Android 保留首图时间，若首图无 GPS，只从本批后续照片借用首个有效坐标并标明来源。相册原始位置权限与实时定位权限分别处理。旅行地图单指平移、双指缩放，播放时可暂停自动跟随。
+- Day One JSON ZIP 按账号、日记本与 UUID 导入，保留正文内媒体顺序、时区、日期、位置、标签和源缺失附件占位。日记交换归档与旅行备份分别维护。旅行的 `travel/<账号 ID>/trips/` 与 `removed/` 包含原件、结果和清单，`library.sqlite3` 可重建，旧清单缺少 `revision` 时视为 `0`。保留历史归档格式及同账号校验。
+
+## 兼容约束
+
+- 保留服务根路径与 `/api/calendar-journal/`、`calendar_journal` Cookie 名称和路径、原有会话密钥和账号编号。代理保留 Host，TLS 下按原运行方案设置安全 Cookie。变更服务来源会改变浏览器草稿的来源范围和 Android 本地缓存分区。
+- Compose 项目仍为 `calendar-journal`，运行镜像 `calendar-journal:local`，容器端口 8080，默认宿主机回环 8717，健康路径 `/health`。更新目录由仓库私有 `.env` 的 `DEPLOY_DIR` 设置。运行 `.env` 的 `DATA_DIR` 沿用原绝对路径并挂至 `/data`。旧库保留 `journal.sqlite`、`session.key`、`media/` 和 `travel/`，升级沿用 UID/GID。保留一个应用写进程。
+- `entries.deleted_at`、清理队列表与索引由服务初始化时补齐。Android SQLite 从版本 1 升级到 2 增加 `bin`。回滚前检查旧版本解释新数据的行为。跨旧版回滚以隔离恢复结果为依据。
+- Android 覆盖安装沿用原应用标识、签名与递增构建号。应用标识由 `JOURNAL_ANDROID_APPLICATION_ID` 配置，启动组件仍为应用标识下的 `MainActivity`。新建通用构建默认使用 `org.calendarjournal.app`。原会话键为 `session`，本机目录按服务器来源、用户 ID、账号名派生。私有安装包可在发布时设置登录页预填 `JOURNAL_DEFAULT_ORIGIN`。已安装账号优先使用既有登录配置。
+
+## 验证入口
+
+验证使用 Node 24.19、npm、Rust stable、Flutter 3.50.3、Dart 3.14.3 与 Android SDK 36。Android Lint 使用 JDK 21 以上。Web UI 测试使用 Playwright Chromium。
+
+```sh
+npm ci
+npm run build
+npm test
+cargo test --locked --manifest-path gpx/Cargo.toml
+npx playwright install chromium
+npm run test:ui
+docker compose -f compose.yaml -f compose.override.yaml config --quiet
+docker build -t calendar-journal:local-check .
+```
+
+```sh
+cd mobile
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build apk --debug --no-pub
+```
+
+关注正文和附件断线重启、确认响应丢失、跨端冲突、删除与取消的时序、旧 ZIP 和 GPX 文件、媒体引用和账号隔离。测试需要旧数据时，用早期源码生成合成库并升级副本。
+
+网页回归覆盖小屏侧栏、垃圾箱深链、离线附件、恢复后编辑和跨端修订冲突。Android 回归覆盖垃圾箱导航、草稿恢复和同步重试。API 用例覆盖 30 天到期、账号隔离、原件和预览、恢复及永久删除。升级 Flutter 前应重新验证仍使用旧 Kotlin Gradle Plugin 的 `native_exif`。
+
+2026-12-27 公开源码快照验证通过。Node 测试 8 项、Rust 5 项、Playwright 15 项、Flutter 21 项通过，Flutter 静态分析、Android 调试构建、Web/PWA 与 Docker 构建、Compose 配置和两种发布演练通过。回归使用合成日记、生成图片与轨迹，测试地址使用回环、保留域名或公开地名。
+
+## 发布与维护
+
+Web 更新与 Android 发布共用 `scripts/local-release.ts`，从仓库私有 `.env` 读取指定选项并提供演练。Vite 禁用项目环境变量注入，公开静态资源和 Docker 构建上下文使用白名单。安装包使用的签名证书和显式启用的预填地址可从产物读取。
+
+权限、运行路径、更新和回滚见[运维说明](../deploy/README.md)。签名和客户端构建见[移动端说明](../mobile/README.md)。分发前参考[第三方声明](third-party-notices.md)。记录长期设计变化时注明日期、需求、源码入口、影响范围及验证结果。真实账号、地址、凭据、签名、导出、运行配置和发布产物保存在各部署方的私有目录。
+
+Day One 官方客户端对导出 ZIP 特别是 PDF 扩展标记的反向导入，以及 iOS 原生宿主仍待验证。现有 iOS 入口为浏览器 PWA。真实签名覆盖安装、代理接入和完整区域地点库按实际发布环境验证。

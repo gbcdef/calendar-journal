@@ -1,0 +1,305 @@
+.travel > header h2 {
+  flex: 1;
+  min-width: 0;
+}
+.travel > header a {
+  display: flex;
+  padding: 5px;
+}
+.travel > header button {
+  flex-shrink: 0;
+}
+.travel iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+.travel [role='status'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e6f5ff;
+  color: #116797;
+}
+.tripScroll {
+  overflow: auto;
+  flex: 1;
+  background: #f8fafc;
+}
+.tripList {
+  max-width: 1040px;
+  margin: auto;
+  padding: 36px clamp(18px, 4vw, 60px) 64px;
+}
+.tripTools,
+.tripFilter,
+.tripStats,
+.tripLinks,
+.tripLinks a,
+.tripStats span,
+.tripInventory > div,
+.tripFiles a,
+.firstTrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tripTools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 25px;
+  gap: 17px;
+}
+.tripTools h2,
+.firstTrip h2 {
+  font-size: 25px;
+}
+.tripTools p,
+.firstTrip p {
+  color: #667d94;
+  line-height: 1.7;
+  margin-top: 5px;
+}
+.tripFilter label {
+  position: relative;
+  min-width: 0;
+  max-width: 220px;
+}
+.tripFilter svg {
+  color: #8297aa;
+}
+.tripFilter label svg {
+  position: absolute;
+  top: 12px;
+  left: 11px;
+}
+.tripFilter input[type='search'] {
+  padding-left: 34px;
+}
+.tripFilter input[type='date'] {
+  width: 151px;
+  flex-shrink: 0;
+  height: 41px;
+}
+.tripCard {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  background: white;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px #37537407;
+  border: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.tripCard > a {
+  display: grid;
+  place-items: center;
+  background-color: #eff7fc;
+  background-image: radial-gradient(#cedfea 1px, transparent 1px);
+  background-size: 15px 15px;
+}
+.tripCard img {
+  width: 100%;
+  max-height: 230px;
+}
+.tripInfo {
+  padding: 22px 26px 13px;
+  overflow-wrap: anywhere;
+}
+.tripInfo h2 {
+  margin: 6px 0 10px;
+}
+.tripInfo h2 a {
+  color: inherit;
+}
+.tripInfo h2 a:hover {
+  color: var(--blue);
+}
+.tripInfo small {
+  color: #61788e;
+  font-variant-numeric: tabular-nums;
+}
+.tripStats,
+.tripLinks {
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 14px;
+}
+.tripStats span,
+.tripLinks a,
+.tripLinks button {
+  gap: 5px;
+}
+.tripStats b {
+  font-size: 23px;
+}
+.tripStats span {
+  color: #008268;
+}
+.tripStats span:last-child {
+  color: #3062d6;
+}
+.tripInfo svg {
+  width: 16px;
+  height: 16px;
+}
+.tripLinks {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 7px;
+  color: #5e7389;
+  gap: 8px;
+}
+.tripLinks button {
+  padding-inline: 2px;
+}
+.tripLinks button:first-child {
+  margin-right: auto;
+}
+.tripLinks a {
+  font-weight: 550;
+}
+.firstTrip {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  margin: auto;
+  padding: 20px 20px 10vh;
+  overflow: auto;
+}
+.firstTrip > svg {
+  width: min(270px, 70vw);
+}
+.firstTrip p {
+  max-width: 330px;
+  margin: 0 0 12px;
+}
+.travel .modal header {
+  min-height: 32px;
+  padding: 0;
+}
+.tripForm small,
+.tripFiles p {
+  line-height: 1.65;
+  color: #60778d;
+  overflow-wrap: anywhere;
+}
+.tripForm .actions {
+  justify-content: flex-end;
+}
+.tripForm [role='alert'] {
+  color: #be3333;
+}
+.tripDrop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  border: 1px dashed #8cbfea;
+  border-radius: 12px;
+  color: #1379bf;
+  background: #f3f9ff;
+  padding: 25px 8px;
+}
+.tripDrop:focus-within {
+  outline: 2px solid var(--blue);
+}
+.tripDrop input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.tripForm label.tripDrop input {
+  margin: 0;
+}
+.tripInventory {
+  max-height: 29vh;
+  overflow: auto;
+}
+.tripInventory:empty {
+  display: none;
+}
+.tripInventory > div,
+.tripFiles a {
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+.tripInventory button,
+.tripFiles span {
+  flex-shrink: 0;
+  color: #53728a;
+}
+.tripInventory small {
+  display: block;
+}
+.tripInventory .removed {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.tripFiles .bundle {
+  background: var(--blue);
+  color: white;
+  border-radius: 9px;
+  justify-content: center;
+  padding: 12px;
+}
+@media (max-width: 740px) {
+  .travel > header button span {
+    display: none;
+  }
+  .travel > header button.primary {
+    padding: 9px 12px;
+  }
+  .tripList {
+    padding: 23px 14px;
+  }
+  .tripTools h2 {
+    font-size: 22px;
+  }
+  .tripFilter {
+    width: 100%;
+    gap: 6px;
+  }
+  .tripFilter label {
+    flex: 1;
+    max-width: none;
+  }
+  .tripFilter input[type='date'] {
+    width: 134px;
+    padding-inline: 6px;
+  }
+  .tripFilter input[type='search'] {
+    padding-right: 4px;
+  }
+  .tripCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tripCard img {
+    height: 154px;
+  }
+  .tripInfo {
+    padding: 16px 14px 10px;
+  }
+  .tripStats,
+  .tripLinks {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .tripStats b {
+    font-size: 19px;
+  }
+  .tripInfo svg {
+    width: 14px;
+    height: 14px;
+  }
+  .tripStats span {
+    gap: 3px;
+  }
+}

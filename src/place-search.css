@@ -1,0 +1,62 @@
+.placeSearch {
+  width: min(480px, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  color: inherit;
+  box-shadow: 0 16px 64px #10283d36;
+}
+.placeSearch[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.placeSearch::backdrop {
+  background: #10283d69;
+}
+.placeSearchTitle,
+.placeQuery {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.placeSearchTitle strong {
+  flex: 1;
+}
+.placeSearch small {
+  color: #536c80;
+  display: block;
+}
+.placeResults {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.placeResults button {
+  width: 100%;
+  padding: 12px 4px;
+  text-align: left;
+  justify-content: flex-start;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.placeResults span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.placeResults svg {
+  color: var(--blue);
+}
+.placePreview {
+  height: min(42dvh, 320px);
+  min-height: 140px;
+  border-radius: 10px;
+}
+.placeCredits {
+  font-size: 12px;
+  text-align: center;
+}
+.placeCredits a {
+  color: inherit;
+}
