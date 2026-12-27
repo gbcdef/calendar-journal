@@ -10,12 +10,16 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../core/location.dart';
 import '../core/photo_metadata.dart';
 import '../main.dart' show accent, ink;
 import 'body.dart';
+import 'language_selector.dart';
 import 'location_picker.dart';
 
 const formats = {
@@ -52,7 +56,8 @@ class _EntryPageState extends State<EntryPage> {
   late List<Object> blocks;
   late bool edit;
   Paragraph? last;
-  String? problem, issue;
+  Object? problem;
+  String? issue;
   bool starring = false,
       dirty = false,
       saving = false,
@@ -111,7 +116,7 @@ class _EntryPageState extends State<EntryPage> {
         if (mounted) {
           setState(() {
             saving = false;
-            problem = describe(e);
+            problem = e;
           });
         }
       }
@@ -123,7 +128,7 @@ class _EntryPageState extends State<EntryPage> {
     await pending;
     if (!mounted) return;
     if (problem != null) {
-      alert('本机保存失败，请重试');
+      alert(context.l10n.localSaveRetry);
       change();
       return;
     }
@@ -142,16 +147,16 @@ class _EntryPageState extends State<EntryPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('移入垃圾箱？'),
-        content: const Text('30 天内可在垃圾箱中恢复这篇日记。'),
+        title: Text(ctx.l10n.moveToTrashPrompt),
+        content: Text(ctx.l10n.restoreWithin30Days),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
+            child: Text(ctx.l10n.delete),
           ),
         ],
       ),
@@ -164,7 +169,7 @@ class _EntryPageState extends State<EntryPage> {
       if (mounted) closePage();
     } catch (e) {
       if (mounted) setState(() => deleting = false);
-      alert(describe(e));
+      if (mounted) alert(describe(e, context.l10n));
     }
   }
 
@@ -174,7 +179,7 @@ class _EntryPageState extends State<EntryPage> {
     try {
       // A revision-only update must never overwrite a pending local draft.
       if (dirty || doc['id'] == null || await j.hasDraft(entryKey)) {
-        alert('请先同步这篇日记，再调整星标');
+        if (mounted) alert(context.l10n.syncBeforeStarring);
         return;
       }
       final next = await j.api.setStar(
@@ -192,7 +197,7 @@ class _EntryPageState extends State<EntryPage> {
       blocks = splitBody(doc);
       last = null;
     } catch (error) {
-      alert(describe(error));
+      if (mounted) alert(describe(error, context.l10n));
       unawaited(j.sync());
     } finally {
       if (mounted) setState(() => starring = false);
@@ -203,23 +208,26 @@ class _EntryPageState extends State<EntryPage> {
     final old = DateTime.parse("${doc['date']}Z");
     final date = timeOnly
         ? old
-        : await showDatePicker(
+        : await showDialog<DateTime>(
             context: context,
-            initialDate: old,
-            firstDate: DateTime(1),
-            lastDate: DateTime(9999, 12, 31),
-            helpText: '日记日期',
-            confirmText: '下一步',
+            builder: (dialog) => DatePickerDialog(
+              initialDate: old,
+              firstDate: DateTime(1),
+              lastDate: DateTime(9999, 12, 31),
+              helpText: dialog.l10n.entryDate,
+              confirmText: dialog.l10n.next,
+            ),
           );
     if (date == null || !mounted) return;
-    final t = await showTimePicker(
+    final t = await showDialog<TimeOfDay>(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(old),
-      helpText: '日记时间',
-      initialEntryMode: TimePickerEntryMode.input,
-      builder: (ctx, child) => MediaQuery(
-        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
+      builder: (dialog) => MediaQuery(
+        data: MediaQuery.of(dialog).copyWith(alwaysUse24HourFormat: true),
+        child: TimePickerDialog(
+          initialTime: TimeOfDay.fromDateTime(old),
+          helpText: dialog.l10n.entryTime,
+          initialEntryMode: TimePickerEntryMode.input,
+        ),
       ),
     );
     if (t == null || !mounted) return;
@@ -283,18 +291,19 @@ class _EntryPageState extends State<EntryPage> {
       resolved.apply(doc, photoTime: photoTime);
       change();
     } catch (_) {
-      alert('坐标已保存，联网后将自动查询地址');
+      alert(context.l10n.coordinatesSaved);
     }
   }
 
-  Future<String?> input(String title, String initial) async {
+  Future<String?> inputTags(String initial) async {
     var value = initial;
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title),
+        title: Text(ctx.l10n.tagsHint),
         content: TextFormField(
           initialValue: initial,
+          hintLocales: [Localizations.localeOf(ctx)],
           onChanged: (s) => value = s,
           autofocus: true,
           maxLength: 600,
@@ -302,11 +311,11 @@ class _EntryPageState extends State<EntryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, value.trim()),
-            child: const Text('完成'),
+            child: Text(ctx.l10n.done),
           ),
         ],
       ),
@@ -347,31 +356,31 @@ class _EntryPageState extends State<EntryPage> {
     final (:date, :gps, :gpsPhoto) = await readPhotoBatch(paths);
     if (!mounted) return;
     if (date == null && gps == null) {
-      alert('首张照片没有拍摄时间，本批照片也没有可用位置，已保留日记信息');
+      alert(context.l10n.noPhotoMetadata);
       return;
     }
     final use = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('采用照片信息？'),
+        title: Text(ctx.l10n.usePhotoMetadataPrompt),
         content: Text(
           [
             if (date != null)
-              '首张时间  ${date.toIso8601String().substring(0, 19).replaceFirst('T', ' ')}',
+              ctx.l10n.photoTime(ctx.l10n.displayTimestamp(date)),
             if (gps != null)
-              '第 $gpsPhoto 张位置  ${gps.latitude.toStringAsFixed(5)}, ${gps.longitude.toStringAsFixed(5)}'
+              ctx.l10n.photoCoordinates(gpsPhoto!, gpsText(gps))
             else
-              '本批照片没有可用的拍摄位置，将保留日记位置',
+              ctx.l10n.noPhotoLocation,
           ].join('\n'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('保留日记信息'),
+            child: Text(ctx.l10n.keepEntryDetails),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('采用'),
+            child: Text(ctx.l10n.apply),
           ),
         ],
       ),
@@ -396,7 +405,9 @@ class _EntryPageState extends State<EntryPage> {
     try {
       final remaining =
           60 - maps(doc['media']).where((m) => m['local'] != null).length;
-      if (remaining <= 0) throw const FormatException('一次最多添加 60 个附件');
+      if (remaining <= 0) {
+        throw const JournalProblem(JournalMessage.maxAttachments);
+      }
       final List<({String name, String? path})> files;
       final withLocation = photos && await requestPhotoLocation();
       if (!mounted) return;
@@ -418,7 +429,10 @@ class _EntryPageState extends State<EntryPage> {
       }
       if (!mounted || files.isEmpty) return;
       if (files.length > remaining) {
-        throw FormatException('还可添加 $remaining 个附件，请重新选择');
+        throw JournalProblem(
+          JournalMessage.attachmentsRemaining,
+          count: remaining,
+        );
       }
       final dir = Directory(p.join(j.directory.path, 'uploads'));
       await dir.create(recursive: true);
@@ -432,7 +446,7 @@ class _EntryPageState extends State<EntryPage> {
         if (kind == null ||
             f.path == null ||
             (await File(f.path!).length()) > 1024 * 1024 * 1024) {
-          throw const FormatException('无法读取附件或文件过大');
+          throw const JournalProblem(JournalMessage.invalidAttachment);
         }
         final id = uuid.v4().replaceAll('-', '').toUpperCase();
         final dest = await File(f.path!).copy(p.join(dir.path, '$id.$ext'));
@@ -460,7 +474,7 @@ class _EntryPageState extends State<EntryPage> {
           .map((m) => m['local'] as String);
       if (paths.isNotEmpty) await photoMetadata(paths);
     } catch (e) {
-      alert(describe(e));
+      if (mounted) alert(describe(e, context.l10n));
     } finally {
       if (mounted) setState(() => adding = false);
     }
@@ -488,7 +502,7 @@ class _EntryPageState extends State<EntryPage> {
         return;
       }
     } catch (e) {
-      alert(describe(e));
+      if (mounted) alert(describe(e, context.l10n));
       return;
     }
     if (!mounted) return;
@@ -496,21 +510,27 @@ class _EntryPageState extends State<EntryPage> {
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('核对版本'),
+        title: Text(ctx.l10n.reviewVersions),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('服务器', style: TextStyle(fontWeight: FontWeight.bold)),
-              Text(server?['text'] ?? '服务器上没有这篇日记'),
+              Text(
+                ctx.l10n.server,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(server?['text'] ?? ctx.l10n.entryMissingOnServer),
               const Divider(),
-              const Text('本机草稿', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                ctx.l10n.localDraft,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               Text(joinBody(blocks)),
               const Divider(),
               Text(
                 server != null
-                    ? '采用本机草稿将按当前版本更新，保留服务端附件和本机新附件。'
-                    : '可将本机正文和已保存在手机的新附件另存为新日记。',
+                    ? ctx.l10n.useLocalDraftHelp
+                    : ctx.l10n.saveAsNewHelp,
               ),
             ],
           ),
@@ -518,16 +538,18 @@ class _EntryPageState extends State<EntryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('继续核对'),
+            child: Text(ctx.l10n.keepReviewing),
           ),
           if (server != null)
             TextButton(
               onPressed: () => Navigator.pop(ctx, 'server'),
-              child: const Text('采用服务器版本'),
+              child: Text(ctx.l10n.useServerVersion),
             ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'local'),
-            child: Text(server == null ? '另存为新日记' : '采用本机草稿'),
+            child: Text(
+              server == null ? ctx.l10n.saveAsNew : ctx.l10n.useLocalDraft,
+            ),
           ),
         ],
       ),
@@ -566,49 +588,49 @@ class _EntryPageState extends State<EntryPage> {
     child: Row(
       children: [
         IconButton(
-          tooltip: '从相册添加照片',
+          tooltip: context.l10n.addPhotos,
           onPressed: adding ? null : () => attach(photos: true),
           icon: const Icon(Icons.add_photo_alternate_outlined),
         ),
         IconButton(
-          tooltip: '添加文件',
+          tooltip: context.l10n.addFiles,
           onPressed: adding ? null : () => attach(photos: false),
           icon: const Icon(Icons.attach_file),
         ),
         IconButton(
-          tooltip: '选择位置',
+          tooltip: context.l10n.chooseLocation,
           onPressed: adding ? null : chooseLocation,
           icon: const Icon(Icons.add_location_alt_outlined),
         ),
         IconButton(
-          tooltip: '标题',
+          tooltip: context.l10n.heading,
           onPressed: () => format('## '),
           icon: const Icon(Icons.title),
         ),
         IconButton(
-          tooltip: '加粗',
+          tooltip: context.l10n.bold,
           onPressed: () => format('**', '**'),
           icon: const Icon(Icons.format_bold),
         ),
         IconButton(
-          tooltip: '斜体',
+          tooltip: context.l10n.italic,
           onPressed: () => format('*', '*'),
           icon: const Icon(Icons.format_italic),
         ),
         IconButton(
-          tooltip: '列表',
+          tooltip: context.l10n.list,
           onPressed: () => format('- '),
           icon: const Icon(Icons.format_list_bulleted),
         ),
         IconButton(
-          tooltip: '引用',
+          tooltip: context.l10n.quote,
           onPressed: () => format('> '),
           icon: const Icon(Icons.format_quote),
         ),
         IconButton(
-          tooltip: '标签',
+          tooltip: context.l10n.tags,
           onPressed: () async {
-            final s = await input('标签（用逗号分隔）', (doc['tags'] as List).join('，'));
+            final s = await inputTags((doc['tags'] as List).join(', '));
             if (s != null) {
               doc['tags'] = s
                   .split(RegExp('[,，]'))
@@ -624,8 +646,17 @@ class _EntryPageState extends State<EntryPage> {
       ],
     ),
   );
+
+  Future<void> preview() async {
+    await pending;
+    if (mounted) setState(() => edit = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final compactActions =
+        MediaQuery.sizeOf(context).width < 400 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
     final d = DateTime.parse("${doc['date']}Z");
     final used = blocks
         .whereType<InlineAsset>()
@@ -635,7 +666,7 @@ class _EntryPageState extends State<EntryPage> {
         .where((m) => !used.contains(m['identifier']));
     final bookName =
         j.books.where((b) => b['id'] == doc['book']).firstOrNull?['name'] ??
-        '日记本';
+        context.l10n.journal;
     return PopScope(
       canPop: readOnly || allowPop,
       onPopInvokedWithResult: (popped, _) {
@@ -649,45 +680,51 @@ class _EntryPageState extends State<EntryPage> {
             title: Text(
               edit || dirty
                   ? (saving
-                        ? '正在保存…'
+                        ? context.l10n.saving
                         : problem != null
-                        ? '本机保存失败'
+                        ? context.l10n.localSaveFailed
                         : dirty
-                        ? '本机已保存'
-                        : '写日记')
+                        ? context.l10n.savedLocally
+                        : context.l10n.writeEntry)
                   : readOnly
-                  ? '$bookName · 只读'
+                  ? context.l10n.readOnlyJournal(bookName)
                   : bookName,
               style: const TextStyle(fontSize: 16),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             actions: readOnly
                 ? null
                 : [
+                    if (edit) const LanguageSelector(),
                     IconButton(
-                      tooltip: '删除日记',
+                      tooltip: context.l10n.deleteEntry,
                       onPressed: adding || starring || deleting
                           ? null
                           : deleteEntry,
                       icon: const Icon(Icons.delete_outline),
                     ),
-                    if (edit)
+                    if (edit && compactActions)
+                      IconButton(
+                        tooltip: context.l10n.preview,
+                        onPressed: adding ? null : preview,
+                        icon: const Icon(Icons.visibility_outlined),
+                      )
+                    else if (edit)
                       TextButton(
-                        onPressed: adding
-                            ? null
-                            : () async {
-                                await pending;
-                                if (mounted) setState(() => edit = false);
-                              },
-                        child: const Text('预览'),
+                        onPressed: adding ? null : preview,
+                        child: Text(context.l10n.preview),
                       ),
                     if (edit)
                       FilledButton.tonal(
                         onPressed: adding ? null : leave,
-                        child: const Text('完成'),
+                        child: Text(context.l10n.done),
                       )
                     else ...[
                       IconButton(
-                        tooltip: doc['star'] == true ? '取消星标' : '添加星标',
+                        tooltip: doc['star'] == true
+                            ? context.l10n.unstar
+                            : context.l10n.star,
                         onPressed: starring ? null : toggleStar,
                         icon: starring
                             ? const SizedBox.square(
@@ -704,7 +741,7 @@ class _EntryPageState extends State<EntryPage> {
                             : const Icon(Icons.star_outline_rounded),
                       ),
                       IconButton(
-                        tooltip: '编辑日记',
+                        tooltip: context.l10n.editEntry,
                         onPressed: starring
                             ? null
                             : () => setState(() => edit = true),
@@ -719,9 +756,12 @@ class _EntryPageState extends State<EntryPage> {
               children: [
                 if (issue != null)
                   MaterialBanner(
-                    content: Text(issue!),
+                    content: Text(draftIssue(issue!, context.l10n)),
                     actions: [
-                      TextButton(onPressed: review, child: const Text('核对版本')),
+                      TextButton(
+                        onPressed: review,
+                        child: Text(context.l10n.reviewVersions),
+                      ),
                     ],
                   ),
                 Expanded(
@@ -760,7 +800,7 @@ class _EntryPageState extends State<EntryPage> {
                                     vertical: 6,
                                   ),
                                   child: Text(
-                                    '${d.year} 年',
+                                    context.l10n.year(d),
                                     style: const TextStyle(
                                       color: accent,
                                       letterSpacing: 1.5,
@@ -776,7 +816,7 @@ class _EntryPageState extends State<EntryPage> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
-                            '${d.month}月${d.day}日',
+                            context.l10n.monthDay(d),
                             style: const TextStyle(
                               fontSize: 38,
                               fontWeight: FontWeight.w600,
@@ -794,7 +834,7 @@ class _EntryPageState extends State<EntryPage> {
                           child: Row(
                             children: [
                               Text(
-                                '星期${'一二三四五六日'[d.weekday - 1]}  ·  ${(doc['date'] as String).substring(11, 16)}',
+                                '${context.l10n.weekday(d)} · ${context.l10n.displayTime(d)}',
                                 style: const TextStyle(color: accent),
                               ),
                               if (!readOnly) ...[
@@ -822,13 +862,13 @@ class _EntryPageState extends State<EntryPage> {
                               Icons.location_on_outlined,
                               size: 18,
                             ),
-                            label: Text(placeName ?? '添加地点'),
+                            label: Text(placeName ?? context.l10n.addPlace),
                           ),
                         ),
                       if (!readOnly && doc['pendingAddress'] != null)
-                        const Text(
-                          '地址待查询，联网后自动更新',
-                          style: TextStyle(color: accent, fontSize: 12),
+                        Text(
+                          context.l10n.addressPending,
+                          style: const TextStyle(color: accent, fontSize: 12),
                         ),
                       if ((doc['tags'] as List).isNotEmpty)
                         Text(
@@ -851,6 +891,14 @@ class _EntryPageState extends State<EntryPage> {
                             key: ObjectKey(block),
                             controller: block.controller,
                             focusNode: block.focus,
+                            hintLocales: [Localizations.localeOf(context)],
+                            spellCheckConfiguration:
+                                WidgetsBinding
+                                    .instance
+                                    .platformDispatcher
+                                    .nativeSpellCheckServiceDefined
+                                ? const SpellCheckConfiguration()
+                                : null,
                             onTap: () => last = block,
                             onChanged: (_) {
                               last = block;
@@ -867,7 +915,9 @@ class _EntryPageState extends State<EntryPage> {
                             ),
                             decoration: InputDecoration(
                               border: InputBorder.none,
-                              hintText: blocks.first == block ? '写下此刻…' : null,
+                              hintText: blocks.first == block
+                                  ? context.l10n.editorHint
+                                  : null,
                               isCollapsed: true,
                             ),
                           )

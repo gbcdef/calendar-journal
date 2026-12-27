@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../main.dart' show ink, accent;
@@ -32,13 +35,14 @@ class _LibraryState extends State<Library> {
   DateTime date = DateTime.now();
   int limit = 80, serial = 0;
   List<Json> rows = [], days = [], counts = [];
-  String? error;
+  Object? error;
   bool get trips => view == ViewMode.trips;
   bool get calendar => view == ViewMode.calendar;
   String get day => calendar ? dateKey(date) : '';
   String get scope => starred
-      ? '星标日记'
-      : j.books.where((b) => b['id'] == book).firstOrNull?['name'] ?? '全部日记';
+      ? context.l10n.starredEntries
+      : j.books.where((b) => b['id'] == book).firstOrNull?['name'] ??
+            context.l10n.allEntries;
 
   @override
   void initState() {
@@ -69,7 +73,7 @@ class _LibraryState extends State<Library> {
         error = null;
       });
     } catch (e) {
-      if (mounted && n == serial) setState(() => error = describe(e));
+      if (mounted && n == serial) setState(() => error = e);
     }
   }
 
@@ -111,26 +115,26 @@ class _LibraryState extends State<Library> {
   }
 
   Future<int?> newBook() async {
-    String value = j.books.isEmpty ? '我的日记' : '';
+    String value = j.books.isEmpty ? context.l10n.myJournal : '';
     final requested = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('新建日记本'),
+        title: Text(ctx.l10n.newJournal),
         content: TextFormField(
           initialValue: value,
           autofocus: true,
           onChanged: (s) => value = s,
           maxLength: 180,
-          decoration: const InputDecoration(labelText: '名称'),
+          decoration: InputDecoration(labelText: ctx.l10n.name),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, value.trim()),
-            child: const Text('创建'),
+            child: Text(ctx.l10n.create),
           ),
         ],
       ),
@@ -141,7 +145,7 @@ class _LibraryState extends State<Library> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(describe(e))));
+            .showSnackBar(SnackBar(content: Text(describe(e, context.l10n))));
       }
       return null;
     }
@@ -157,7 +161,7 @@ class _LibraryState extends State<Library> {
   Future<void> open([String? key]) async {
     if (key != null && key == j.writing) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('正在确认保存，请稍后打开')));
+          .showSnackBar(SnackBar(content: Text(context.l10n.confirmingSave)));
       return;
     }
     if (opening) return;
@@ -198,7 +202,7 @@ class _LibraryState extends State<Library> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(describe(e))));
+            .showSnackBar(SnackBar(content: Text(describe(e, context.l10n))));
       }
     } finally {
       opening = false;
@@ -211,11 +215,11 @@ class _LibraryState extends State<Library> {
   }
 
   Widget scopePicker() => PopupMenuButton<int>(
-    tooltip: '选择日记本',
+    tooltip: context.l10n.chooseJournal,
     initialValue: starred ? -1 : book ?? 0,
     itemBuilder: (_) => [
-      const PopupMenuItem(value: 0, child: Text('全部日记')),
-      const PopupMenuItem(value: -1, child: Text('星标日记')),
+      PopupMenuItem(value: 0, child: Text(context.l10n.allEntries)),
+      PopupMenuItem(value: -1, child: Text(context.l10n.starredEntries)),
       for (final b in j.books)
         PopupMenuItem(value: b['id'] as int, child: Text(b['name'])),
     ],
@@ -247,14 +251,17 @@ class _LibraryState extends State<Library> {
           };
     final title = switch (view) {
       ViewMode.timeline => scope,
-      ViewMode.calendar => '日历',
-      ViewMode.media => '媒体库',
-      ViewMode.trips => '旅行足迹',
+      ViewMode.calendar => context.l10n.calendar,
+      ViewMode.media => context.l10n.mediaLibrary,
+      ViewMode.trips => context.l10n.travel,
     };
     final key = searching
         ? ValueKey(search.text)
         : PageStorageKey((view, book, starred, day));
-    final notice = !j.syncing && j.status.isNotEmpty && j.status != '已同步';
+    final notice =
+        !j.syncing &&
+        (j.syncError != null ||
+            (j.status != null && j.status != JournalMessage.synced));
     return PopScope(
       canPop: drawerOpen || (root && !searching),
       onPopInvokedWithResult: (popped, _) {
@@ -292,7 +299,7 @@ class _LibraryState extends State<Library> {
               ? BackButton(onPressed: closeSearch)
               : Builder(
                   builder: (ctx) => IconButton(
-                    tooltip: '打开菜单',
+                    tooltip: context.l10n.openMenu,
                     icon: const Icon(Icons.menu),
                     onPressed: () => Scaffold.of(ctx).openDrawer(),
                   ),
@@ -303,11 +310,14 @@ class _LibraryState extends State<Library> {
           title: searching
               ? TextField(
                   controller: search,
+                  hintLocales: [Localizations.localeOf(context)],
                   autofocus: true,
                   onChanged: (_) => trips ? setState(() {}) : update(() {}),
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    hintText: trips ? '搜索旅行名称' : '搜索正文、地点或标签',
+                    hintText: trips
+                        ? context.l10n.searchTrips
+                        : context.l10n.searchEntries,
                     border: InputBorder.none,
                   ),
                 )
@@ -330,19 +340,19 @@ class _LibraryState extends State<Library> {
           actions: searching
               ? [
                   IconButton(
-                    tooltip: '清空搜索',
+                    tooltip: context.l10n.clearSearch,
                     icon: const Icon(Icons.close),
                     onPressed: () => update(search.clear),
                   ),
                 ]
               : [
                   IconButton(
-                    tooltip: '搜索',
+                    tooltip: context.l10n.search,
                     icon: const Icon(Icons.search),
                     onPressed: () => setState(() => searching = true),
                   ),
                   IconButton(
-                    tooltip: '账号与设置',
+                    tooltip: context.l10n.accountSettings,
                     icon: const Icon(Icons.account_circle_outlined),
                     onPressed: settings,
                   ),
@@ -364,8 +374,8 @@ class _LibraryState extends State<Library> {
                 icon: const Icon(Icons.add),
                 label: Text(
                   calendar && day != dateKey(DateTime.now())
-                      ? '${date.month}月${date.day}日写日记'
-                      : '写日记',
+                      ? context.l10n.writeForDate(context.l10n.monthDay(date))
+                      : context.l10n.writeEntry,
                 ),
               ),
         body: SafeArea(
@@ -376,7 +386,7 @@ class _LibraryState extends State<Library> {
                   onPressed: j.expired ? settings : j.sync,
                   icon: const Icon(Icons.cloud_off_outlined),
                   label: Text(
-                    j.status,
+                    syncStatus(j, context.l10n),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -388,7 +398,11 @@ class _LibraryState extends State<Library> {
                     ? Center(
                         child: TextButton(
                           onPressed: refresh,
-                          child: Text('$error · 重试'),
+                          child: Text(
+                            context.l10n.retryError(
+                              describe(error!, context.l10n),
+                            ),
+                          ),
                         ),
                       )
                     : view == ViewMode.media
@@ -406,12 +420,12 @@ class _LibraryState extends State<Library> {
                         open: open,
                         more: more,
                         empty: search.text.isNotEmpty
-                            ? '没有匹配的日记'
+                            ? context.l10n.noMatchingEntries
                             : calendar
-                            ? '这一天还没有日记'
+                            ? context.l10n.noEntriesOnDay
                             : starred
-                            ? '还没有星标日记'
-                            : '还没有日记，点「写日记」开始记录',
+                            ? context.l10n.noStarredEntries
+                            : context.l10n.noEntries,
                         calendar: calendar
                             ? MonthCalendar(
                                 journal: j,

@@ -57,6 +57,43 @@ void main() {
     expect(trip.distance, 3.25);
     expect(() => Trip({...sample, 'id': '../other'}), throwsFormatException);
   });
+
+  test(
+    'remote map requests use the active locale in the URL and header',
+    () async {
+      const tracks =
+          '[{"mode":"walking","offset":0,"parts":[[[35,139,1000]]]}]';
+      var language = 'zh';
+      final seen = <String?>[];
+      final api = JournalApi(
+        'https://journal.example',
+        '',
+        language: () => language,
+        client: MockClient((request) async {
+          expect(request.url.path, '${prefix}trips/${sample['id']}/map');
+          expect(request.url.queryParameters['v'], '4');
+          final lang = request.url.queryParameters['lang'];
+          expect(request.headers['accept-language'], lang);
+          seen.add(lang);
+          return http.Response(
+            '<script>const tracks=$tracks;</script>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      );
+      addTearDown(api.client.close);
+      for (final choice in ['zh', 'en']) {
+        language = choice;
+        expect(
+          utf8.decode(await api.tripView(Trip(sample), map: true)),
+          tracks,
+        );
+      }
+      expect(seen, ['zh', 'en']);
+    },
+  );
+
   test('session, repeated removals, revision, file names and expiry', () async {
     final api = JournalApi(
       'https://journal.example',

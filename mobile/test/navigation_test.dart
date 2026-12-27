@@ -15,6 +15,8 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 
+import 'localized_app.dart';
+
 import 'sync_test.dart' show Service, doc;
 
 class _UnusedDb extends Fake implements Database {}
@@ -141,7 +143,7 @@ void main() {
               for (var i = 1; i <= 30; i++) {'id': i, 'name': '合成日记本 $i'},
             ];
       await tester.pumpWidget(
-        MaterialApp(
+        chineseApp(
           home: Library(journal: j, disconnect: () async {}),
         ),
       );
@@ -236,7 +238,7 @@ void main() {
         _UnusedDb(),
       );
       await tester.pumpWidget(
-        MaterialApp(
+        chineseApp(
           home: EntryPage(
             journal: j,
             entryKey: 'gallery',
@@ -274,7 +276,7 @@ void main() {
       _UnusedDb(),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      chineseApp(
         home: Builder(
           builder: (ctx) => TextButton(
             onPressed: () => Navigator.push(
@@ -331,10 +333,7 @@ void main() {
         'coordinates': {'latitude': 31.23, 'longitude': 121.47},
       };
       await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh', 'CN'),
-          supportedLocales: const [Locale('zh', 'CN')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        chineseApp(
           home: EntryPage(
             journal: j,
             entryKey: 'r1',
@@ -448,7 +447,7 @@ void main() {
         (_) async => 'Asia/Shanghai',
       );
       await tester.pumpWidget(
-        MaterialApp(
+        chineseApp(
           home: Library(journal: j, disconnect: () async {}),
         ),
       );

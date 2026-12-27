@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'localized_app.dart';
+
 import 'sync_test.dart' show Service;
 
 const region = '中国 · 浙江省 · 杭州市 · 西湖区';
@@ -55,7 +57,7 @@ void main() {
     (tester) async {
       final service = SearchService();
       await tester.pumpWidget(
-        MaterialApp(
+        chineseApp(
           home: PlaceSearch(
             api: service,
             origin: () async => origin,
@@ -87,7 +89,7 @@ void main() {
       );
       LocationChoice? choice;
       await tester.pumpWidget(
-        MaterialApp(
+        chineseApp(
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () async {

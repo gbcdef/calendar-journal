@@ -2,6 +2,14 @@
 
 安装管理员提供的 APK。首次打开时填写日迹服务的 HTTPS 根地址，用现有网页账号登录。点右上角头像或侧栏的「设置」，可查看账号和服务器地址、手动同步、调整每周起始日或退出登录。退出后可更换服务器。重新登录原服务器的同一账号可以恢复本机草稿。
 
+## 语言 / Language
+
+登录页、设置和编辑页都可以切换「跟随系统 / System」「中文」和「English」。首次打开或跟随系统时，只读取设备的首选系统语言。所有中文地区和字形都使用简体中文，其余语言和没有可用首选语言时使用英文。手选设置保存在本机，退出登录或重启后仍有效。
+
+Choose **System**, **中文**, or **English** on the sign-in screen, in Settings, or from the globe button while editing. System mode uses Simplified Chinese if Chinese is your first system language and English otherwise. Your choice stays on this device after you sign out or restart.
+
+切换语言会更新界面文案、日期格式和输入语言提示。Android 仍管理当前键盘、系统文件选择器、权限弹窗和启动器名称。日记内容、附件和存储日期保持原样。与旧版服务器连接时，无法按当前语言显示的服务器错误会显示本地化的状态提示。
+
 ## 浏览与编辑
 
 - 首页按月显示「全部日记」，点左上角菜单或从左边缘滑入可切换日历、媒体库、旅行足迹、星标日记或指定日记本。「日记本」旁的加号可新建日记本。点右上角放大镜搜索本机正文、标签和地点。
@@ -40,6 +48,7 @@
 | 目录 | 职责 |
 | --- | --- |
 | `lib/core/` | HTTP 会话、SQLite、同步队列、修订检查与附件缓存 |
+| `lib/l10n/` | 中英文 ARB 资源、设备语言偏好和日期显示 |
 | `lib/ui/` | 菜单、时间线、日历、媒体库、设置、阅读、分段编辑、文件选择、定位与拍摄信息 |
 | `android/` | Android 宿主、权限、应用标识与签名 |
 | `test/` | 页面导航、日期与媒体筛选、断线重试、进程重启、版本冲突、增量读取与账号隔离 |
@@ -52,10 +61,19 @@ Android 构建还需要 Node.js 24 和本仓库根目录的 npm 依赖。Gradle 
 ```sh
 (cd .. && npm ci)
 flutter pub get --enforce-lockfile
+flutter gen-l10n
 flutter analyze --no-pub
 flutter test --no-pub
 flutter build apk --debug --no-pub
 ```
+
+新增文案时，同时更新 `app_en.arb` 和 `app_zh.arb`。含参数的文案在英文模板中声明参数类型。Flutter 生成的 Dart 文件由构建流程维护，双语资源的键和参数由测试核对。日迹请求发送 `Accept-Language: zh` 或 `en`。旅行地图的服务端请求和 Android 内置播放器的本地 WebView URL 也会附加 `lang=zh` 或 `lang=en`。完整的双语播放器随共享地图变更一同构建。
+
+### 1.6.0 · 构建号 12
+
+2026-12-27 加入中英文切换，上一公开源码版本为 1.5.3，构建号 11。覆盖安装继续沿用原应用标识和发行签名。SQLite、会话和草稿目录沿用原格式，语言偏好写入独立的设备存储键。
+
+验证通过 Flutter 静态分析、27 项测试和调试 APK 构建。隔离的 Android 15 模拟器验证了 320 dp 登录页语言切换和重启、繁体中文系统首选时显示简体中文、日文首选且中文次选时显示英文，以及从 1.5.3 覆盖安装后读取原会话和未同步草稿。验证使用合成内容及临时调试签名。两版的 Android Lint 均报告现有 `geolocator` 后台通知权限错误（`NotificationPermission`）。集成后需验证双语旅行播放器和真实发行签名覆盖安装。
 
 ### 签名与本地发布
 

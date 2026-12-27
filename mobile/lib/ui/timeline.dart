@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../main.dart' show accent, ink;
@@ -42,12 +44,17 @@ class Timeline extends StatelessWidget {
             if (rows.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 36),
-                child: Center(child: Text(j.syncing ? '正在读取日记…' : empty)),
+                child: Center(
+                  child: Text(j.syncing ? context.l10n.loadingEntries : empty),
+                ),
               );
             }
             return more == null
                 ? const SizedBox.shrink()
-                : TextButton(onPressed: more, child: const Text('更早的日记'));
+                : TextButton(
+                    onPressed: more,
+                    child: Text(context.l10n.earlierEntries),
+                  );
           }
           final row = rows[i - 1], d = DateTime.parse(row['date']);
           final group =
@@ -67,7 +74,7 @@ class Timeline extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 24, bottom: 12),
                   child: Text(
-                    '${d.year} 年 ${d.month} 月',
+                    context.l10n.monthYear(d),
                     style: const TextStyle(
                       color: accent,
                       fontWeight: FontWeight.bold,
@@ -94,7 +101,7 @@ class Timeline extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '周${'一二三四五六日'[d.weekday - 1]}',
+                              context.l10n.shortDay(d),
                               style: Theme.of(ctx).textTheme.labelSmall,
                             ),
                           ],
@@ -107,7 +114,9 @@ class Timeline extends StatelessWidget {
                           children: [
                             Text(
                               body.isEmpty
-                                  ? (row['files'] > 0 ? '附件日记' : '草稿')
+                                  ? (row['files'] > 0
+                                        ? context.l10n.attachmentEntry
+                                        : context.l10n.draft)
                                   : body.first.replaceFirst(
                                       RegExp(r'^#{1,6} '),
                                       '',
@@ -132,8 +141,10 @@ class Timeline extends StatelessWidget {
                                 if (row['star'] == 1) '★',
                                 (row['date'] as String).substring(11, 16),
                                 if (row['place'] != null) row['place'],
-                                if (row['files'] > 0) '${row['files']} 个附件',
-                                if (row['state'] != '') row['state'],
+                                if (row['files'] > 0)
+                                  context.l10n.attachmentCount(row['files']),
+                                if (row['state'] != '')
+                                  draftIssue(row['state'], context.l10n),
                               ].join(' · '),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,

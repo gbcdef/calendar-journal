@@ -5,15 +5,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
-
-const tripOutputs = {
-  'merged.gpx': '合并轨迹',
-  'walking.gpx': '步行轨迹',
-  'vehicle.gpx': '坐车轨迹',
-  'index.html': '独立网页',
-  'segments.csv': '行程明细',
-  'routes.kml': '双色线路',
-};
+import 'problem.dart';
 
 class Trip {
   Trip(Json data)
@@ -27,7 +19,7 @@ class Trip {
       revision = data['revision'],
       originals = maps(data['originals']) {
     if (!RegExp(r'^[a-f0-9]{24}$').hasMatch(id)) {
-      throw const FormatException('旅行编号无效');
+      throw const JournalProblem(JournalMessage.invalidTripId);
     }
   }
   final String id, title, start, end;
@@ -49,9 +41,13 @@ Uint8List extractTripTracks(Uint8List page) {
   final text = utf8.decode(page);
   final marker = RegExp(r'<script>\s*const\s+tracks\s*=\s*').firstMatch(text);
   final end = marker == null ? -1 : text.indexOf(';', marker.end);
-  if (marker == null || end < 0) throw const FormatException('无法读取旅行轨迹');
+  if (marker == null || end < 0) {
+    throw const JournalProblem(JournalMessage.unreadableTracks);
+  }
   final tracks = jsonDecode(text.substring(marker.end, end));
-  if (tracks is! List || tracks.isEmpty) throw const FormatException('旅行轨迹为空');
+  if (tracks is! List || tracks.isEmpty) {
+    throw const JournalProblem(JournalMessage.emptyTracks);
+  }
   return utf8.encode(jsonEncode(tracks).replaceAll('<', r'\u003c'));
 }
 
@@ -95,15 +91,18 @@ extension TravelApi on JournalApi {
 
   Future<Uint8List> tripView(Trip trip, {required bool map}) async {
     final path = map ? 'map' : 'preview';
-    final uri = Uri.parse(
-      '$origin${prefix}trips/${trip.id}/$path?v=${trip.revision}',
+    final uri = Uri.parse('$origin${prefix}trips/${trip.id}/$path').replace(
+      queryParameters: {
+        'v': trip.revision.toString(),
+        if (map) 'lang': languageCode,
+      },
     );
     const timeout = Duration(seconds: 45);
     final response = await send(http.Request('GET', uri), timeout);
     final type = response.headers['content-type']?.split(';').first;
     if (type != (map ? 'text/html' : 'image/svg+xml')) {
       await response.stream.drain<void>().timeout(timeout);
-      throw const FormatException('服务器未返回行程地图');
+      throw const JournalProblem(JournalMessage.missingTripMap);
     }
     final data = await response.stream.toBytes().timeout(timeout);
     if (map) return compute(extractTripTracks, data);

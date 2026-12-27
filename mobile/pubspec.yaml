@@ -1,13 +1,16 @@
 name: calendar_journal
 description: 日迹移动日记
 publish_to: none
-version: 1.5.3+11
+version: 1.6.0+12
 environment:
   sdk: '>=3.14.0 <4.0.0'
   flutter: '>=3.50.0'
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   http: ^1.7.0
   sqflite_common_ffi: ^2.4.8
   path_provider: ^2.1.6
@@ -35,3 +38,4 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  generate: true

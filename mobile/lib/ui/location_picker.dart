@@ -6,8 +6,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
-import '../core/journal.dart';
 import '../core/location.dart';
 import '../main.dart' show accent, ink;
 import 'place_search.dart';
@@ -84,7 +86,7 @@ class _LocationPickerState extends State<LocationPicker> {
 
   Future<void> ensurePermission() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const FormatException('请在系统设置中打开位置服务');
+      throw const JournalProblem(JournalMessage.locationServicesOff);
     }
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -92,7 +94,7 @@ class _LocationPickerState extends State<LocationPicker> {
     }
     if (permission == LocationPermission.deniedForever ||
         permission == LocationPermission.denied) {
-      throw const FormatException('未获得位置权限，仍可在地图上选点或输入坐标');
+      throw const JournalProblem(JournalMessage.locationPermissionDenied);
     }
   }
 
@@ -155,7 +157,7 @@ class _LocationPickerState extends State<LocationPicker> {
       if (!mounted || id != generation) return;
       jump(LatLng(pos.latitude, pos.longitude), accuracy: pos.accuracy);
     } catch (e) {
-      if (mounted && id == generation) message(describe(e));
+      if (mounted && id == generation) message(describe(e, context.l10n));
     } finally {
       if (mounted && id == generation) setState(() => locating = false);
     }
@@ -173,7 +175,7 @@ class _LocationPickerState extends State<LocationPicker> {
         }
 
         return AlertDialog(
-          title: const Text('输入 GPS 坐标'),
+          title: Text(context.l10n.enterCoordinates),
           content: Form(
             key: key,
             child: TextFormField(
@@ -182,22 +184,25 @@ class _LocationPickerState extends State<LocationPicker> {
               autocorrect: false,
               onChanged: (s) => value = s,
               onFieldSubmitted: (_) => confirm(),
-              decoration: const InputDecoration(
-                labelText: '纬度，经度（WGS84）',
+              decoration: InputDecoration(
+                labelText: context.l10n.coordinateLabel,
                 hintText: '31.2304, 121.4737',
                 errorMaxLines: 3,
               ),
               validator: (s) => parseGps(s ?? '') == null
-                  ? '请依次输入纬度（−90 到 90）和经度（−180 到 180），用逗号分隔'
+                  ? context.l10n.invalidCoordinates
                   : null,
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
+              child: Text(context.l10n.cancel),
             ),
-            FilledButton(onPressed: confirm, child: const Text('查看位置')),
+            FilledButton(
+              onPressed: confirm,
+              child: Text(context.l10n.showLocation),
+            ),
           ],
         );
       },
@@ -209,15 +214,15 @@ class _LocationPickerState extends State<LocationPicker> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('移除这篇日记的位置？'),
+        title: Text(ctx.l10n.removeLocationPrompt),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('移除'),
+            child: Text(ctx.l10n.remove),
           ),
         ],
       ),
@@ -238,7 +243,7 @@ class _LocationPickerState extends State<LocationPicker> {
         }.join('\n'),
       ),
     );
-    if (mounted) message('已复制地址和坐标');
+    if (mounted) message(context.l10n.copiedCoordinates);
   }
 
   static DateTime? lastPrimaryFailure;
@@ -289,20 +294,20 @@ class _LocationPickerState extends State<LocationPicker> {
   Widget build(BuildContext context) {
     final pick = selected;
     final subtitle = looking
-        ? '正在查询地址…'
+        ? context.l10n.lookingUpAddress
         : pick?.result == null
-        ? '暂时无法查询地址，保存后将自动重试'
+        ? context.l10n.addressRetry
         : pick?.result?['placeName'] == null && pick?.address == null
-        ? '此处暂无地址，将保存 GPS 坐标'
+        ? context.l10n.coordinatesOnly
         : pick!.name;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('选择位置'),
+        title: Text(context.l10n.chooseLocation),
         actions: [
           if (widget.canRemove)
             IconButton(
               onPressed: remove,
-              tooltip: '移除位置',
+              tooltip: context.l10n.removeLocation,
               icon: const Icon(Icons.location_off_outlined),
             ),
         ],
@@ -319,7 +324,7 @@ class _LocationPickerState extends State<LocationPicker> {
                 ),
                 onPressed: findPlace,
                 icon: const Icon(Icons.search),
-                label: const Text('搜索地点或地址'),
+                label: Text(context.l10n.searchPlaceOrAddress),
               ),
             ),
             Expanded(
@@ -349,12 +354,12 @@ class _LocationPickerState extends State<LocationPicker> {
                     ),
                     children: [
                       if (!tileError)
-                        const IgnorePointer(
+                        IgnorePointer(
                           child: Center(
                             child: Padding(
-                              padding: EdgeInsets.only(top: 78),
+                              padding: const EdgeInsets.only(top: 78),
                               child: Text(
-                                '正在加载地图…',
+                                context.l10n.loadingMap,
                                 style: TextStyle(color: ink),
                               ),
                             ),
@@ -371,7 +376,7 @@ class _LocationPickerState extends State<LocationPicker> {
                         child: FilledButton.tonalIcon(
                           icon: const Icon(Icons.refresh),
                           onPressed: retryTiles,
-                          label: const Text('底图加载不完整，点此重试'),
+                          label: Text(context.l10n.retryMapTiles),
                         ),
                       ),
                     ),
@@ -382,7 +387,7 @@ class _LocationPickerState extends State<LocationPicker> {
                     right: 14,
                     child: FloatingActionButton.small(
                       heroTag: null,
-                      tooltip: '使用当前位置',
+                      tooltip: context.l10n.useCurrentLocation,
                       backgroundColor: Colors.white,
                       foregroundColor: accent,
                       onPressed: locating ? null : currentPosition,
@@ -406,8 +411,8 @@ class _LocationPickerState extends State<LocationPicker> {
                         ),
                         child: Text(
                           alternate
-                              ? '© OpenStreetMap 贡献者 · FOSSGIS CC BY-SA 2.0'
-                              : '© OpenStreetMap 贡献者',
+                              ? context.l10n.osmFossgis
+                              : context.l10n.osmAttribution,
                           style: const TextStyle(fontSize: 11, color: ink),
                         ),
                       ),
@@ -426,7 +431,7 @@ class _LocationPickerState extends State<LocationPicker> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      pick == null ? '点按地图或拖动地图选点' : subtitle,
+                      pick == null ? context.l10n.pickMapPoint : subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -457,13 +462,15 @@ class _LocationPickerState extends State<LocationPicker> {
                               padding: EdgeInsets.zero,
                             ),
                             label: Text(
-                              pick == null ? '输入 GPS 坐标' : gpsText(pick.point),
+                              pick == null
+                                  ? context.l10n.enterCoordinates
+                                  : gpsText(pick.point),
                             ),
                           ),
                         ),
                         if (pick != null)
                           IconButton(
-                            tooltip: '复制地址和坐标',
+                            tooltip: context.l10n.copyCoordinates,
                             onPressed: () => copy(pick),
                             icon: const Icon(Icons.copy_outlined, size: 19),
                           ),
@@ -475,7 +482,7 @@ class _LocationPickerState extends State<LocationPicker> {
                           : () => Navigator.pop<LocationChoice>(context, (
                               location: pick,
                             )),
-                      child: const Text('使用此位置'),
+                      child: Text(context.l10n.useLocation),
                     ),
                   ],
                 ),

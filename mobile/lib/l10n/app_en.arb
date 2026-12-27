@@ -1,0 +1,394 @@
+{
+  "@@locale": "en",
+  "appTitle": "Calendar Journal",
+  "language": "Language",
+  "systemLanguage": "System / 跟随系统",
+  "chinese": "中文",
+  "english": "English",
+  "languageSaveFailed": "Couldn't save the language preference on this device. Try again.",
+  "connectJournal": "Connect to your journal",
+  "serverAddress": "Server address",
+  "username": "Username",
+  "password": "Password",
+  "showHidePassword": "Show or hide password",
+  "connecting": "Connecting…",
+  "signIn": "Sign in",
+  "settings": "Settings",
+  "signOutPrompt": "Sign out?",
+  "signOutDrafts": "Unsynced drafts stay on this device. Sign in to the same server and account to continue editing.",
+  "cancel": "Cancel",
+  "signOut": "Sign out",
+  "sync": "Sync",
+  "synced": "Synced",
+  "syncing": "Syncing…",
+  "loadingEntries": "Loading entries…",
+  "syncSchedule": "Syncs on startup, when you save entries, and while the app is open",
+  "syncNow": "Sync now",
+  "calendar": "Calendar",
+  "sundayFirst": "Start the week on Sunday",
+  "onlyLocalAccount": "Applies to this account on this device",
+  "signOutSwitch": "Sign out to change account or server",
+  "searchPlaces": "Search places",
+  "placeSearchHint": "Enter a place name or address",
+  "clear": "Clear",
+  "search": "Search",
+  "placeDisclosure": "Your search terms and approximate area are sent to Photon.\n© OpenStreetMap contributors",
+  "locating": "Getting your location…",
+  "nearDevice": "Showing results near your current location first",
+  "nearMap": "Location unavailable. Showing results near the selected map point first.",
+  "matchAddress": "Location unavailable. Matching by address.",
+  "searching": "Searching…",
+  "noPlaces": "No places found. Try adding a city or street name.",
+  "allEntries": "All entries",
+  "mediaLibrary": "Media library",
+  "travel": "Trips",
+  "starredEntries": "Starred entries",
+  "journals": "Journals",
+  "newJournal": "New journal",
+  "trash": "Trash",
+  "chooseReadableGpx": "Select a readable GPX file.",
+  "keepGpx": "Keep at least one GPX file.",
+  "gpxLimit": "Up to 100 files and 32 MiB per trip",
+  "duplicateFiles": "Remove files with duplicate names.",
+  "enterTripName": "Enter a trip name.",
+  "importTrip": "Import trip",
+  "editTrip": "Edit trip",
+  "tripName": "Trip name",
+  "tripNameHint": "Optional, defaults to the departure date",
+  "chooseGpx": "Select GPX files",
+  "undoRemove": "Undo removal",
+  "remove": "Remove",
+  "cancelAdd": "Cancel addition",
+  "gpxLimitsDescription": "Up to 100 files, 32 MiB and 120,000 track points per trip. The server keeps the originals and archives removed files separately.",
+  "processingTracks": "Processing tracks…",
+  "importAndViewMap": "Import and view map",
+  "saveChanges": "Save changes",
+  "mapDisclosure": "Opening the map shares the visible tile area and your IP address with the map providers.",
+  "fileSaved": "File saved",
+  "tripFiles": "Trip files",
+  "sharingLocationWarning": "These files contain precise locations and timestamps. Share them with care.",
+  "downloadTripZip": "Download originals and results (ZIP)",
+  "processedFiles": "Processed files",
+  "originalGpx": "Original GPX files",
+  "linkFailed": "Couldn't open the link",
+  "externalImage": "[External image]",
+  "photos": "Photos",
+  "videos": "Videos",
+  "audio": "Audio",
+  "pdfFiles": "PDF files",
+  "openOriginal": "Tap to open the original",
+  "previewUnavailable": "Preview unavailable",
+  "loadingPhoto": "Loading photo…",
+  "removeAttachment": "Remove attachment",
+  "permanentDeletePrompt": "Permanently delete this entry?",
+  "permanentDeleteWarning": "You can't restore this entry after deletion.",
+  "permanentDelete": "Delete permanently",
+  "refresh": "Refresh",
+  "trashRetention": "Entries stay in Trash for 30 days.",
+  "loading": "Loading…",
+  "trashEmpty": "Trash is empty",
+  "blankEntry": "Blank entry",
+  "waitingToSync": "Waiting to sync",
+  "restore": "Restore",
+  "jumpToDate": "Jump to date",
+  "previousMonth": "Previous month",
+  "today": "Today",
+  "nextMonth": "Next month",
+  "myJournal": "My Journal",
+  "name": "Name",
+  "create": "Create",
+  "confirmingSave": "Confirming the save. Try opening again in a moment.",
+  "chooseJournal": "Select journal",
+  "openMenu": "Open menu",
+  "searchTrips": "Search trip names",
+  "searchEntries": "Search entries, places or tags",
+  "clearSearch": "Clear search",
+  "accountSettings": "Account and settings",
+  "writeEntry": "Write entry",
+  "retry": "Retry",
+  "noMatchingEntries": "No matching entries",
+  "noEntriesOnDay": "No entries on this day",
+  "noStarredEntries": "No starred entries yet",
+  "noEntries": "No entries yet. Tap “Write entry” to get started.",
+  "findByTripDate": "Find by trip date",
+  "findByDate": "Find by date",
+  "importGpx": "Import GPX",
+  "firstTrip": "Import your first trip\nSelect GPX files from one trip to merge the tracks and distinguish walking from driving.",
+  "noTrips": "No matching trips. Try a different name or date.",
+  "viewMap": "View map",
+  "trackThumbnail": "Track preview",
+  "tripAlreadyImported": "These files are already imported. The existing trip has been opened.",
+  "earlierEntries": "Earlier entries",
+  "attachmentEntry": "Entry with attachments",
+  "draft": "Draft",
+  "locationServicesOff": "Turn on location services in system settings.",
+  "locationPermissionDenied": "Location permission denied. Choose a point on the map or enter coordinates.",
+  "enterCoordinates": "Enter GPS coordinates",
+  "coordinateLabel": "Latitude, longitude (WGS84)",
+  "invalidCoordinates": "Enter latitude (−90 to 90) and longitude (−180 to 180), separated by a comma.",
+  "showLocation": "Show location",
+  "removeLocationPrompt": "Remove this entry's location?",
+  "copiedCoordinates": "Address and coordinates copied",
+  "lookingUpAddress": "Looking up the address…",
+  "addressRetry": "Address lookup unavailable. It will retry after saving.",
+  "coordinatesOnly": "No address found. GPS coordinates will be saved.",
+  "chooseLocation": "Choose location",
+  "removeLocation": "Remove location",
+  "searchPlaceOrAddress": "Search for a place or address",
+  "loadingMap": "Loading map…",
+  "retryMapTiles": "Some map tiles failed to load. Tap to retry.",
+  "useCurrentLocation": "Use current location",
+  "osmFossgis": "© OpenStreetMap contributors · FOSSGIS CC BY-SA 2.0",
+  "osmAttribution": "© OpenStreetMap contributors",
+  "pickMapPoint": "Tap or drag the map to select a point",
+  "copyCoordinates": "Copy address and coordinates",
+  "useLocation": "Use this location",
+  "localSaveRetry": "Couldn't save on this device. Try again.",
+  "moveToTrashPrompt": "Move to Trash?",
+  "restoreWithin30Days": "You can restore this entry from Trash within 30 days.",
+  "delete": "Delete",
+  "syncBeforeStarring": "Sync this entry before changing its star.",
+  "entryDate": "Entry date",
+  "next": "Next",
+  "entryTime": "Entry time",
+  "coordinatesSaved": "Coordinates saved. The app will look up the address when you're back online.",
+  "done": "Done",
+  "noPhotoMetadata": "The first photo has no timestamp and none of the selected photos has a GPS location. Your entry details were kept.",
+  "usePhotoMetadataPrompt": "Use photo details?",
+  "noPhotoLocation": "None of the selected photos has a GPS location. The entry location will be kept.",
+  "keepEntryDetails": "Keep entry details",
+  "apply": "Apply",
+  "maxAttachments": "Add up to 60 attachments at a time.",
+  "invalidAttachment": "The attachment is unreadable or too large.",
+  "reviewVersions": "Compare versions",
+  "server": "Server",
+  "entryMissingOnServer": "This entry is missing from the server.",
+  "localDraft": "Local draft",
+  "useLocalDraftHelp": "Using the local draft updates the current version and keeps server attachments and new local attachments.",
+  "saveAsNewHelp": "Save the local text and new attachments on this device as a new entry.",
+  "keepReviewing": "Keep comparing",
+  "useServerVersion": "Use server version",
+  "saveAsNew": "Save as new entry",
+  "useLocalDraft": "Use local draft",
+  "addPhotos": "Add photos from gallery",
+  "addFiles": "Add files",
+  "heading": "Heading",
+  "bold": "Bold",
+  "italic": "Italic",
+  "list": "List",
+  "quote": "Quote",
+  "tags": "Tags",
+  "tagsHint": "Tags (comma separated)",
+  "journal": "Journal",
+  "saving": "Saving…",
+  "localSaveFailed": "Couldn't save locally",
+  "savedLocally": "Saved locally",
+  "deleteEntry": "Delete entry",
+  "preview": "Preview",
+  "unstar": "Remove star",
+  "star": "Add star",
+  "editEntry": "Edit entry",
+  "addPlace": "Add place",
+  "addressPending": "Address lookup pending. It will retry when you're online.",
+  "editorHint": "Capture this moment…",
+  "loadingMedia": "Loading media…",
+  "noMedia": "No matching media",
+  "earlierMedia": "Earlier media",
+  "invalidOrigin": "Enter the full HTTPS server address, for example https://journal.example.com.",
+  "invalidMediaUri": "The attachment address is invalid.",
+  "noSession": "The server didn't return a Calendar Journal session.",
+  "serverUpgradeRequired": "Update the Calendar Journal server to enable mobile sync.",
+  "invalidTripId": "The trip ID is invalid.",
+  "unreadableTracks": "Couldn't read the trip tracks.",
+  "emptyTracks": "This trip has no tracks.",
+  "missingTripMap": "The server didn't provide a trip map.",
+  "offline": "The server is temporarily unreachable.",
+  "operationFailed": "Something went wrong. Try again.",
+  "mediaOpenFailed": "Couldn't open the attachment.",
+  "restoreFirst": "Restore this entry from Trash first.",
+  "accountChanged": "The signed-in account has changed.",
+  "restoredElsewhere": "This entry was restored on another device. Review your local changes.",
+  "trashConflict": "The entry changed and couldn't be moved to Trash. Compare the versions and try again.",
+  "draftsPendingAddress": "Some drafts are waiting for an address lookup. It will retry automatically.",
+  "updatedElsewhere": "The web version was updated. Compare the two versions.",
+  "missingFromTrash": "This entry is no longer in Trash.",
+  "waitForTrashSync": "Wait for Trash to sync and try again.",
+  "trashExpired": "This entry has expired.",
+  "journalAlreadyCreated": "The journal was created. Refresh and try again.",
+  "missingOriginal": "The server has no original file for this attachment.",
+  "pendingSync": "Pending sync",
+  "syncReviewNeeded": "Sync needs your attention. Review the local draft.",
+  "mergedTrack": "Merged track",
+  "walkingTrack": "Walking track",
+  "vehicleTrack": "Vehicle track",
+  "standaloneMap": "Standalone map",
+  "tripDetails": "Trip details",
+  "coloredRoutes": "Two-color routes",
+  "dismissNotice": "Dismiss notice",
+  "unauthorized": "Your session expired. Sign in again.",
+  "accessDenied": "You don't have permission for this action.",
+  "resourceMissing": "The requested item couldn't be found.",
+  "requestConflict": "The data has changed. Refresh and try again.",
+  "requestTooLarge": "The upload is too large.",
+  "unsupportedMedia": "This file type is unsupported.",
+  "rateLimited": "Too many requests. Try again later.",
+  "photoTime": "First photo taken at {date}",
+  "@photoTime": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "photoCoordinates": "Photo {photo} location: {point}",
+  "@photoCoordinates": {
+    "placeholders": {
+      "photo": {
+        "type": "int"
+      },
+      "point": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentsRemaining": "{count, plural, one{Select again to add up to one more attachment.} other{Select again to add up to {count} more attachments.}}",
+  "@attachmentsRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readOnlyJournal": "{name} · Read-only",
+  "@readOnlyJournal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "externalImageWithAlt": "[Image: {alt}]",
+  "@externalImageWithAlt": {
+    "placeholders": {
+      "alt": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarDay": "{date}, {count, plural, one{1 entry} other{{count} entries}}",
+  "@calendarDay": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "attachmentCount": "{count, plural, one{1 attachment} other{{count} attachments}}",
+  "@attachmentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "writeForDate": "Write for {date}",
+  "@writeForDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "retryError": "{error} · Retry",
+  "@retryError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "openDatedEntry": "{date}, open entry",
+  "@openDatedEntry": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "expiryDate": "Expires {date}",
+  "@expiryDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "tripCount": "{count, plural, one{1 trip} other{{count} trips}}",
+  "@tripCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "distanceTotal": "Total {distance} km",
+  "@distanceTotal": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "distanceWalking": "Walking {distance} km",
+  "@distanceWalking": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "distanceVehicle": "By vehicle {distance} km",
+  "@distanceVehicle": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "tripOriginals": "{count, plural, one{1 original} other{{count} originals}}",
+  "@tripOriginals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tripGroups": "{count, plural, one{1 segment group} other{{count} segment groups}}",
+  "@tripGroups": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "httpFailure": "The server returned an error ({status}).",
+  "@httpFailure": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "draftRetained": "{error} · Drafts are saved on this device",
+  "@draftRetained": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "attachment": "Attachment"
+}

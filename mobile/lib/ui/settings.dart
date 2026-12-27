@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'language_selector.dart';
+import 'messages.dart';
 import '../core/journal.dart';
 import '../main.dart' show accent;
 
@@ -11,16 +15,16 @@ class SettingsPage extends StatelessWidget {
     final logout = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('退出登录？'),
-        content: const Text('未同步的草稿会留在本机。重新登录同一服务器和账号后可继续编辑。'),
+        title: Text(dialog.l10n.signOutPrompt),
+        content: Text(dialog.l10n.signOutDrafts),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: const Text('取消'),
+            child: Text(dialog.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('退出登录'),
+            child: Text(dialog.l10n.signOut),
           ),
         ],
       ),
@@ -30,7 +34,7 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('设置')),
+    appBar: AppBar(title: Text(context.l10n.settings)),
     body: SafeArea(
       child: ListenableBuilder(
         listenable: journal,
@@ -46,23 +50,19 @@ class SettingsPage extends StatelessWidget {
               subtitle: SelectableText(journal.api.origin),
             ),
             const Divider(height: 36),
-            const _Section('同步'),
+            const LanguageSelector(label: true),
+            const Divider(height: 36),
+            _Section(context.l10n.sync),
             ListTile(
               leading: Icon(
                 journal.syncing
                     ? Icons.sync
-                    : journal.status == '已同步'
+                    : journal.status == JournalMessage.synced
                     ? Icons.cloud_done_outlined
                     : Icons.cloud_off_outlined,
               ),
-              title: Text(
-                journal.syncing
-                    ? '正在同步…'
-                    : journal.status.isEmpty
-                    ? '正在读取日记…'
-                    : journal.status,
-              ),
-              subtitle: const Text('打开应用、保存日记及前台使用时自动同步'),
+              title: Text(syncStatus(journal, context.l10n)),
+              subtitle: Text(context.l10n.syncSchedule),
             ),
             ListTile(
               leading: journal.syncing
@@ -71,23 +71,24 @@ class SettingsPage extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh),
-              title: const Text('立即同步'),
+              title: Text(context.l10n.syncNow),
               onTap: journal.syncing ? null : journal.sync,
             ),
             const Divider(height: 36),
-            const _Section('日历'),
+            _Section(context.l10n.calendar),
             SwitchListTile(
               secondary: const Icon(Icons.date_range_outlined),
-              title: const Text('每周从周日开始'),
-              subtitle: const Text('仅影响本机当前账号'),
+              title: Text(context.l10n.sundayFirst),
+              subtitle: Text(context.l10n.onlyLocalAccount),
               value: journal.sundayFirst,
               onChanged: (enabled) async {
                 try {
                   await journal.setSundayFirst(enabled);
                 } catch (error) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text(describe(error))));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(describe(error, context.l10n))),
+                    );
                   }
                 }
               },
@@ -95,8 +96,8 @@ class SettingsPage extends StatelessWidget {
             const Divider(height: 36),
             ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text('退出登录'),
-              subtitle: const Text('退出后可更换账号或服务器'),
+              title: Text(context.l10n.signOut),
+              subtitle: Text(context.l10n.signOutSwitch),
               onTap: () => confirmLogout(context),
             ),
           ],

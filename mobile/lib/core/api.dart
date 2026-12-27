@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'problem.dart';
+
 typedef Json = Map<String, dynamic>;
 List<Json> maps(dynamic items) => (items as List? ?? []).cast<Json>();
 const prefix = '/api/calendar-journal/';
@@ -54,7 +56,9 @@ Json serverEntry(Json value) => {
 class ApiError implements Exception {
   final int status;
   final String message;
-  ApiError(this.status, this.message);
+  final String? language;
+  final JournalMessage? reason;
+  ApiError(this.status, this.message, {this.language, this.reason});
   @override
   String toString() => message;
 }
@@ -70,9 +74,7 @@ String serverOrigin(String input) {
       uri.hasQuery ||
       uri.hasFragment ||
       (uri.path.isNotEmpty && uri.path != '/')) {
-    throw const FormatException(
-      '请输入完整的 HTTPS 服务器地址，例如 https://journal.example.com',
-    );
+    throw const JournalProblem(JournalMessage.invalidOrigin);
   }
   return uri.origin;
 }
@@ -81,8 +83,18 @@ class JournalApi {
   final String origin;
   String cookie;
   final http.Client client;
-  JournalApi(this.origin, this.cookie, {http.Client? client})
-    : client = client ?? http.Client();
+  final String Function() _language;
+  JournalApi(
+    this.origin,
+    this.cookie, {
+    http.Client? client,
+    String Function()? language,
+  }) : client = client ?? http.Client(),
+       _language = language ?? _defaultLanguage;
+
+  static String _defaultLanguage() => 'en';
+
+  String get languageCode => _language() == 'zh' ? 'zh' : 'en';
 
   Uri mediaUri(String path) {
     final uri = Uri.parse(origin).resolve(path);
@@ -90,7 +102,7 @@ class JournalApi {
         !(uri.path.startsWith('${prefix}media/') ||
             RegExp('^${prefix}trash/[0-9]+/media/[0-9]+\$')
                 .hasMatch(uri.path))) {
-      throw const FormatException('附件地址无效');
+      throw const JournalProblem(JournalMessage.invalidMediaUri);
     }
     return uri.replace(
       queryParameters: {
@@ -107,19 +119,25 @@ class JournalApi {
   ) async {
     request.followRedirects = false;
     request.headers['x-journal'] = '1';
+    request.headers['accept-language'] = languageCode;
     if (cookie.isNotEmpty) request.headers['cookie'] = cookie;
     final response = await client.send(request).timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final body = await response.stream.bytesToString().timeout(timeout);
       String? message;
       try {
-        message = jsonDecode(body)['error'] as String?;
+        final data = jsonDecode(body);
+        if (data is Map && data['error'] is String) message = data['error'];
       } on FormatException {
         /* HTML from proxy */
       }
       throw ApiError(
         response.statusCode,
-        message ?? '服务器返回 ${response.statusCode}',
+        message ?? '',
+        language: response.headers['content-language']
+            ?.split('-')
+            .first
+            .toLowerCase(),
       );
     }
     return response;
@@ -139,7 +157,7 @@ class JournalApi {
     if (path == 'login') {
       final value = response.headers['set-cookie']?.split(';').first;
       if (value == null || !value.startsWith('calendar_journal=')) {
-        throw const FormatException('服务器未返回日迹登录会话');
+        throw const JournalProblem(JournalMessage.noSession);
       }
       cookie = value;
     }

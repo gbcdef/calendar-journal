@@ -1,8 +1,9 @@
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
-import '../core/journal.dart';
 import '../core/location.dart';
 import '../main.dart' show accent;
 
@@ -20,12 +21,22 @@ class PlaceSearch extends StatefulWidget {
   State<PlaceSearch> createState() => _PlaceSearchState();
 }
 
+enum _SearchStatus {
+  locating,
+  nearDevice,
+  nearMap,
+  matchAddress,
+  searching,
+  noPlaces,
+}
+
 class _PlaceSearchState extends State<PlaceSearch> {
   final input = TextEditingController();
   int generation = 0;
   bool loading = false;
   List<Json> matches = [];
-  String? status;
+  _SearchStatus? status;
+  Object? error;
 
   @override
   void dispose() {
@@ -39,6 +50,7 @@ class _PlaceSearchState extends State<PlaceSearch> {
       loading = false;
       matches = [];
       status = null;
+      error = null;
     });
   }
 
@@ -49,19 +61,20 @@ class _PlaceSearchState extends State<PlaceSearch> {
     final id = ++generation;
     setState(() {
       loading = true;
+      error = null;
       matches = [];
-      status = '正在获取当前位置…';
+      status = _SearchStatus.locating;
     });
     try {
       final current = await widget.origin();
       if (!mounted || generation != id) return;
       final near = current ?? widget.fallback;
       final label = current != null
-          ? '优先显示当前位置附近的结果'
+          ? _SearchStatus.nearDevice
           : near != null
-          ? '定位不可用，优先显示地图选点附近的结果'
-          : '定位不可用，按地址匹配';
-      setState(() => status = '正在搜索…');
+          ? _SearchStatus.nearMap
+          : _SearchStatus.matchAddress;
+      setState(() => status = _SearchStatus.searching);
       final results = maps(
         await widget.api.json('place/search', {
           'query': query,
@@ -71,10 +84,10 @@ class _PlaceSearchState extends State<PlaceSearch> {
       if (!mounted || generation != id) return;
       setState(() {
         matches = results;
-        status = matches.isEmpty ? '没有找到地点，试试添加城市或街道名' : label;
+        status = matches.isEmpty ? _SearchStatus.noPlaces : label;
       });
     } catch (e) {
-      if (mounted && generation == id) setState(() => status = describe(e));
+      if (mounted && generation == id) setState(() => error = e);
     } finally {
       if (mounted && generation == id) setState(() => loading = false);
     }
@@ -82,7 +95,7 @@ class _PlaceSearchState extends State<PlaceSearch> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('搜索地点')),
+    appBar: AppBar(title: Text(context.l10n.searchPlaces)),
     body: SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,12 +108,13 @@ class _PlaceSearchState extends State<PlaceSearch> {
                   child: TextField(
                     autofocus: true,
                     controller: input,
+                    hintLocales: [Localizations.localeOf(context)],
                     textInputAction: TextInputAction.search,
                     maxLength: 160,
                     onChanged: (_) => reset(),
                     onSubmitted: (_) => search(),
                     decoration: InputDecoration(
-                      hintText: '输入地点名称或地址',
+                      hintText: context.l10n.placeSearchHint,
                       counterText: '',
                       prefixIcon: const Icon(Icons.search),
                       border: OutlineInputBorder(
@@ -109,7 +123,7 @@ class _PlaceSearchState extends State<PlaceSearch> {
                       suffixIcon: input.text.isEmpty
                           ? null
                           : IconButton(
-                              tooltip: '清空',
+                              tooltip: context.l10n.clear,
                               onPressed: () {
                                 input.clear();
                                 reset();
@@ -123,17 +137,26 @@ class _PlaceSearchState extends State<PlaceSearch> {
                   onPressed: loading || input.text.trim().isEmpty
                       ? null
                       : search,
-                  child: const Text('搜索'),
+                  child: Text(context.l10n.search),
                 ),
               ],
             ),
           ),
           if (loading) const LinearProgressIndicator(),
-          if (status != null)
+          if (status != null || error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               child: Text(
-                status!,
+                error != null
+                    ? describe(error!, context.l10n)
+                    : switch (status!) {
+                        _SearchStatus.locating => context.l10n.locating,
+                        _SearchStatus.nearDevice => context.l10n.nearDevice,
+                        _SearchStatus.nearMap => context.l10n.nearMap,
+                        _SearchStatus.matchAddress => context.l10n.matchAddress,
+                        _SearchStatus.searching => context.l10n.searching,
+                        _SearchStatus.noPlaces => context.l10n.noPlaces,
+                      },
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -161,12 +184,12 @@ class _PlaceSearchState extends State<PlaceSearch> {
               },
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.all(10),
+          Padding(
+            padding: const EdgeInsets.all(10),
             child: Text(
-              '搜索时向 Photon 发送关键词和大致区域。\n© OpenStreetMap 贡献者',
+              context.l10n.placeDisclosure,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12),
+              style: const TextStyle(fontSize: 12),
             ),
           ),
         ],
