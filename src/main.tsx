@@ -1,3 +1,4 @@
+import { initializeLanguage, LanguagePicker, notice, t, useLanguage, type Notice } from './i18n'
 import {
   Component,
   type ReactNode,
@@ -39,7 +40,7 @@ import {
   message,
   day,
   type Summary,
-  chinese,
+  displayDate,
   Mark,
   Login,
   type Book as Notebook,
@@ -58,8 +59,7 @@ class CalendarPanel extends Component<{ children: ReactNode; fallback?: ReactNod
     return { failed: true }
   }
   render() {
-    if (this.state.failed)
-      return <button onClick={() => location.reload()}>日历未能加载，刷新页面重试</button>
+    if (this.state.failed) return <button onClick={() => location.reload()}>{t('reloadCalendar')}</button>
     return <Suspense fallback={this.props.fallback ?? null}>{this.props.children}</Suspense>
   }
 }
@@ -73,8 +73,9 @@ type Mode = 'list' | 'calendar' | 'media' | 'trips'
 type Popup = 'settings' | 'import' | 'book' | 'trash'
 const monthOf = (d?: string) => (d ? new Date(d.slice(0, 7) + '-01T12:00') : new Date())
 function App() {
+  useLanguage()
   const [state, set] = useState<State | null>(),
-    [error, alert] = useState('')
+    [error, alert] = useState<Notice>()
   const [offline, resume] = useState<{
     account: string
     books: Notebook[]
@@ -92,7 +93,7 @@ function App() {
     }
     window.addEventListener('expired', expired)
     refresh().catch((e) => {
-      if (message(e) !== '请重新登录') {
+      if (e?.status !== 401) {
         alert(message(e))
         if (e instanceof TypeError || !navigator.onLine) {
           try {
@@ -113,7 +114,7 @@ function App() {
       location.replace(location.pathname + location.search)
     }
     return (
-      <Suspense fallback={<div className="loading">正在恢复本机草稿…</div>}>
+      <Suspense fallback={<div className="loading">{t('restoringLocalDraft')}</div>}>
         <main className="composePage">
           <Editor
             account={offline.account}
@@ -129,17 +130,18 @@ function App() {
   }
   if (state === undefined)
     return (
-      <div className="loading">
+      <div className="loading startup">
+        <LanguagePicker />
         {error ? (
           <>
             <Mark />
-            无法连接日迹，请检查网络和 Tailscale 连接
+            {t('connectionFailed')}
             <button className="primary" onClick={() => location.reload()}>
-              重新连接
+              {t('reconnect')}
             </button>
           </>
         ) : (
-          '正在打开日记…'
+          t('openingJournal')
         )}
       </div>
     )
@@ -202,7 +204,7 @@ function Journal({
   const [drawer, menu] = useState(false),
     [reading, read] = useState(false),
     [collapsed, collapse] = useState(false)
-  const [error, warn] = useState(''),
+  const [error, warn] = useState<Notice>(),
     [deleting, setDeleting] = useState(false)
   const [back, origin] = useState<Mode>('list')
   const pending = useRef<number | null>(null)
@@ -220,13 +222,13 @@ function Journal({
   }, [entries])
   const list = useRef<HTMLDivElement>(null)
   const current = books.find((b) => b.id === bid)
-  const title = current?.name || (star ? '星标日记' : '全部日记')
+  const title = current?.name || (star ? t('starredEntries') : t('allEntries'))
   const position = useRef<Position | null>(null)
   const [mobile, narrow] = useState(() => matchMedia('(max-width:740px)').matches)
   const [matches, match] = useState<Set<number>>()
   const [detail, load] = useState<{ item: Item; requested: number }>()
   const [retry, again] = useState(0)
-  const [failed, failure] = useState('')
+  const [failed, failure] = useState<Notice>()
   useEffect(() => {
     const mq = matchMedia('(max-width:740px)')
     const onResize = () => narrow(mq.matches)
@@ -281,7 +283,7 @@ function Journal({
   useEffect(() => {
     if (!visible || !focus || active) return
     let live = true
-    failure('')
+    failure(undefined)
     api<Item>('entries/' + focus.id)
       .then((item) => {
         if (live) load({ item, requested: focus.rev })
@@ -310,7 +312,7 @@ function Journal({
   const args = { state, refresh, close: () => open(undefined) }
   useEffect(() => {
     if (!error) return
-    const timer = setTimeout(() => warn(''), 5000)
+    const timer = setTimeout(() => warn(undefined), 5000)
     return () => clearTimeout(timer)
   }, [error])
   useEffect(() => {
@@ -375,7 +377,7 @@ function Journal({
     }
   }
   async function remove() {
-    if (!active || deleting || !confirm('将这篇日记移入垃圾箱？30 天内可以恢复。')) return
+    if (!active || deleting || !confirm(t('confirmTrashEntry'))) return
     setDeleting(true)
     try {
       await api('trash/move/' + crypto.randomUUID(), {
@@ -403,13 +405,13 @@ function Journal({
   }
   const controls = (
     <>
-      <button className="toggle" title="侧边栏" onClick={toggle}>
+      <button className="toggle" title={t('sidebar')} onClick={toggle}>
         <PanelLeft />
       </button>
     </>
   )
   const add = (
-    <button className="primary compose" title="新建日记" onClick={() => create()}>
+    <button className="primary compose" title={t('newEntry')} onClick={() => create()}>
       <SquarePen />
     </button>
   )
@@ -419,7 +421,7 @@ function Journal({
     edit(undefined)
   }, [])
   const writer = editing && (
-    <Suspense fallback={<div className="loading">正在打开编辑器…</div>}>
+    <Suspense fallback={<div className="loading">{t('openingEditor')}</div>}>
       <Editor
         key={String(editing === 'new' ? editing : editing.id)}
         account={user.name}
@@ -432,7 +434,7 @@ function Journal({
           finish()
           select(undefined)
           read(false)
-          if (refreshList) void refresh().catch(() => warn('日记已移入垃圾箱，列表更新失败，请刷新'))
+          if (refreshList) void refresh().catch(() => warn(notice('trashRefreshFailed')))
         }}
         saved={async (id) => {
           const added = editing === 'new'
@@ -441,7 +443,7 @@ function Journal({
             await refresh()
           } catch {
             pending.current = null
-            warn('日记已保存，列表更新失败，请刷新')
+            warn(notice('saveRefreshFailed'))
             finish()
             return
           }
@@ -464,20 +466,22 @@ function Journal({
         (mode !== 'list' ? 'expanded' : '')
       }
     >
-      {drawer && <button className="scrim" aria-label="收起菜单" onClick={() => menu(false)} />}
+      {drawer && <button className="scrim" aria-label={t('closeMenu')} onClick={() => menu(false)} />}
       <aside>
         <div className="brand">
           <Mark />
-          日迹
-          <button title="收起菜单" onClick={() => menu(false)}>
+          {t('appName')}
+          <button title={t('closeMenu')} onClick={() => menu(false)}>
             <X />
           </button>
         </div>
         <div className="sidebarScroll">
+          <LanguagePicker />
           <nav>
             <button className={mode === 'list' && !current && !star ? 'on' : ''} onClick={() => reset()}>
               <BookOpen />
-              全部日记<small>{entries.length}</small>
+              {t('allEntries')}
+              <small>{entries.length}</small>
             </button>
             <button
               className={mode === 'calendar' ? 'on' : ''}
@@ -489,7 +493,7 @@ function Journal({
               }}
             >
               <CalendarDays />
-              日历
+              {t('calendar')}
             </button>
             <button
               className={mode === 'media' ? 'on' : ''}
@@ -501,7 +505,7 @@ function Journal({
               }}
             >
               <Images />
-              媒体库
+              {t('mediaLibrary')}
             </button>
             <button
               className={mode === 'trips' ? 'on' : ''}
@@ -511,20 +515,21 @@ function Journal({
               }}
             >
               <Route />
-              旅行足迹
+              {t('trips')}
             </button>
             <button
               className={star && mode === 'list' ? 'on' : ''}
               onClick={() => reset('list', undefined, true)}
             >
               <Star className="gold" />
-              星标日记<small>{entries.filter((e) => e.star).length}</small>
+              {t('starredEntries')}
+              <small>{entries.filter((e) => e.star).length}</small>
             </button>
           </nav>
           <div className="subhead">
-            日记本
+            {t('notebook')}
             <button
-              title="新建日记本"
+              title={t('newNotebook')}
               onClick={() => {
                 rename(undefined)
                 open('book')
@@ -547,7 +552,7 @@ function Journal({
                   <small>{entries.filter((e) => e.book === b.id).length}</small>
                 </button>
                 <button
-                  title={'编辑日记本 ' + b.name}
+                  title={t('editNotebookNamed', { name: b.name })}
                   onClick={() => {
                     rename(b)
                     open('book')
@@ -578,7 +583,7 @@ function Journal({
             }}
           >
             <Import />
-            导入 Day One
+            {t('importDayOne')}
           </button>
           <button
             className="account"
@@ -600,7 +605,7 @@ function Journal({
             }}
           >
             <Trash2 />
-            垃圾箱
+            {t('trash')}
           </button>
         </div>
       </aside>
@@ -609,14 +614,14 @@ function Journal({
           <section className="timeline">
             <header>
               {controls}
-              <h2>{date ? chinese(date) : title}</h2>
+              <h2>{date ? displayDate(date) : title}</h2>
               {add}
             </header>
             <div className="search">
               <Search />
               <input
-                aria-label="搜索"
-                placeholder="搜索日记、地点或标签"
+                aria-label={t('search')}
+                placeholder={t('entrySearchPlaceholder')}
                 maxLength={1024}
                 value={query}
                 onChange={(e) => {
@@ -627,11 +632,11 @@ function Journal({
                 }}
               />
               {query ? (
-                <button title="清空搜索" onClick={() => search('')}>
+                <button title={t('clearSearch')} onClick={() => search('')}>
                   <X />
                 </button>
               ) : (
-                <button title={asc ? '最新优先' : '最早优先'} onClick={() => sort(!asc)}>
+                <button title={asc ? t('newestFirst') : t('oldestFirst')} onClick={() => sort(!asc)}>
                   {asc ? <ArrowUpWideNarrow /> : <ArrowDownWideNarrow />}
                 </button>
               )}
@@ -639,7 +644,11 @@ function Journal({
             {(date || back === 'media') && (
               <button className="return" onClick={backTo}>
                 <ChevronLeft />
-                {back === 'calendar' ? '返回日历' : back === 'media' ? '返回媒体库' : '清除日期筛选'}
+                {back === 'calendar'
+                  ? t('backToCalendar')
+                  : back === 'media'
+                    ? t('backToMedia')
+                    : t('clearDate')}
               </button>
             )}
 
@@ -649,9 +658,9 @@ function Journal({
             {!results.length && (
               <div className="empty">
                 <BookOpen />
-                {query ? '没有匹配的日记' : date ? '这一天还没有日记' : '还没有日记'}
+                {query ? t('noSearchResults') : date ? t('noEntriesOnDate') : t('noEntries')}
                 <button className="primary" onClick={() => create()}>
-                  {books.length ? '写日记' : '新建日记本'}
+                  {books.length ? t('writeEntry') : t('newNotebook')}
                 </button>
               </div>
             )}
@@ -661,7 +670,7 @@ function Journal({
               (active ? (
                 <>
                   <header>
-                    <button className="mobileBack" title="返回列表" onClick={() => read(false)}>
+                    <button className="mobileBack" title={t('backToList')} onClick={() => read(false)}>
                       <ChevronLeft />
                     </button>
                     <span className="bookTitle" style={{ color: activeBook?.color }}>
@@ -670,14 +679,14 @@ function Journal({
                     </span>
                     <div className="actions">
                       <button
-                        title="上一篇"
+                        title={t('previousEntry')}
                         disabled={index < 1}
                         onClick={() => pick(results[index - 1])}
                       >
                         <ChevronUp />
                       </button>
                       <button
-                        title="下一篇"
+                        title={t('nextEntry')}
                         disabled={index === results.length - 1}
                         onClick={() => pick(results[index + 1])}
                       >
@@ -686,22 +695,22 @@ function Journal({
                       <span />
                       <button
                         className={active.star ? 'gold' : ''}
-                        title="星标"
+                        title={t('starEntry')}
                         onClick={() => patch({ star: !active.star })}
                       >
                         <Star fill={active.star ? 'currentColor' : 'none'} />
                       </button>
-                      <button title="编辑日记" onClick={() => create(active)}>
+                      <button title={t('editEntry')} onClick={() => create(active)}>
                         <PenLine />
                       </button>
                       <button
-                        title={active.pin ? '取消置顶' : '置顶日记'}
+                        title={active.pin ? t('unpinEntry') : t('pinEntry')}
                         aria-pressed={active.pin}
                         onClick={() => patch({ pin: !active.pin })}
                       >
                         <Pin fill={active.pin ? 'currentColor' : 'none'} />
                       </button>
-                      <button title="删除日记" disabled={deleting} onClick={remove}>
+                      <button title={t('deleteEntry')} disabled={deleting} onClick={remove}>
                         <Trash2 />
                       </button>
                     </div>
@@ -720,41 +729,43 @@ function Journal({
               ) : focus ? (
                 <div className="loading">
                   {failed ? (
-                    <button onClick={() => again(retry + 1)}>{failed} · 重试</button>
+                    <button onClick={() => again(retry + 1)}>
+                      {t('retryError', { error: failed.text() })}
+                    </button>
                   ) : (
-                    '正在读取…'
+                    t('loading')
                   )}
                 </div>
               ) : (
                 <div className="empty">
-                  <button title="返回列表" onClick={() => read(false)}>
+                  <button title={t('backToList')} onClick={() => read(false)}>
                     <ChevronLeft />
-                    返回列表
+                    {t('backToList')}
                   </button>
                   <BookOpen />
-                  选择一篇日记
+                  {t('chooseEntry')}
                 </div>
               ))}
           </section>
         </>
       ) : mode === 'trips' ? (
-        <Suspense fallback={<div className="loading">正在打开旅行足迹…</div>}>
+        <Suspense fallback={<div className="loading">{t('openingTrips')}</div>}>
           <TravelLibrary controls={controls} />
         </Suspense>
       ) : (
         <section className="overview">
           <header>
             {controls}
-            <h2>{mode === 'media' ? '媒体库' : '日历'}</h2>
+            <h2>{mode === 'media' ? t('mediaLibrary') : t('calendar')}</h2>
             <select
-              aria-label="选择日记本"
+              aria-label={t('chooseNotebook')}
               value={current?.id || (star ? 'star' : 'all')}
               onChange={(e) =>
                 reset(mode, Number(e.target.value) || undefined, e.target.value === 'star')
               }
             >
-              <option value="all">全部日记</option>
-              <option value="star">星标日记</option>
+              <option value="all">{t('allEntries')}</option>
+              <option value="star">{t('starredEntries')}</option>
               {books.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -766,12 +777,12 @@ function Journal({
           </header>
           {query && (
             <button className="return" onClick={() => search('')}>
-              搜索 · {query}
+              {t('searchQuery', { query })}
               <X />
             </button>
           )}
           {mode === 'calendar' ? (
-            <CalendarPanel fallback={<div className="loading">正在打开日历…</div>}>
+            <CalendarPanel fallback={<div className="loading">{t('openingCalendar')}</div>}>
               <Calendar
                 key={String(bid) + '-' + star}
                 items={source}
@@ -821,8 +832,9 @@ function Journal({
           }}
         />
       )}
-      {error && <div className="toast">{error}</div>}
+      {error && <div className="toast">{error.text()}</div>}
     </main>
   )
 }
+initializeLanguage()
 createRoot(document.getElementById('root')!).render(<App />)

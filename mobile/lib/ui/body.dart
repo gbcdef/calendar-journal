@@ -5,6 +5,9 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 
@@ -73,7 +76,7 @@ class ReadingText extends StatelessWidget {
     }
     if (context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('无法打开链接')));
+          .showSnackBar(SnackBar(content: Text(context.l10n.linkFailed)));
     }
   }
 
@@ -82,8 +85,11 @@ class ReadingText extends StatelessWidget {
     data: text,
     selectable: true,
     onTapLink: (_, href, _) => openLink(context, href),
-    imageBuilder: (uri, title, alt) =>
-        Text(alt?.isNotEmpty == true ? '〔图片 · $alt〕' : '〔外部图片〕'),
+    imageBuilder: (uri, title, alt) => Text(
+      alt?.isNotEmpty == true
+          ? context.l10n.externalImageWithAlt(alt!)
+          : context.l10n.externalImage,
+    ),
     styleSheet: MarkdownStyleSheet(
       p: const TextStyle(fontSize: 18, height: 1.75, color: Color(0xff25332d)),
       blockSpacing: 16,
@@ -152,13 +158,13 @@ class _AttachmentState extends State<Attachment> {
       } else {
         final result = await OpenFilex.open(file.path);
         if (result.type != ResultType.done) {
-          throw FormatException(result.message);
+          throw const JournalProblem(JournalMessage.mediaOpenFailed);
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(describe(e))));
+            .showSnackBar(SnackBar(content: Text(describe(e, context.l10n))));
       }
     }
   }
@@ -168,11 +174,12 @@ class _AttachmentState extends State<Attachment> {
     final name =
         widget.media['name'] ??
         {
-          'photos': '照片',
-          'videos': '视频',
-          'audios': '音频',
-          'pdfAttachments': 'PDF 文件',
-        }[widget.media['kind']];
+          'photos': context.l10n.photos,
+          'videos': context.l10n.videos,
+          'audios': context.l10n.audio,
+          'pdfAttachments': context.l10n.pdfFiles,
+        }[widget.media['kind']] ??
+        context.l10n.attachment;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: ClipRRect(
@@ -194,16 +201,22 @@ class _AttachmentState extends State<Attachment> {
                           width: double.infinity,
                           height: 200,
                           cacheWidth: 900,
-                          errorBuilder: (_, _, _) => const SizedBox(
+                          errorBuilder: (_, _, _) => SizedBox(
                             height: 80,
-                            child: Center(child: Text('点按打开原件')),
+                            child: Center(
+                              child: Text(context.l10n.openOriginal),
+                            ),
                           ),
                         );
                       }
                       return SizedBox(
                         height: 84,
                         child: Center(
-                          child: Text(snap.hasError ? '预览暂不可用' : '读取照片…'),
+                          child: Text(
+                            snap.hasError
+                                ? context.l10n.previewUnavailable
+                                : context.l10n.loadingPhoto,
+                          ),
                         ),
                       );
                     },
@@ -222,7 +235,7 @@ class _AttachmentState extends State<Attachment> {
                   trailing: widget.remove == null
                       ? null
                       : IconButton(
-                          tooltip: '移除附件',
+                          tooltip: context.l10n.removeAttachment,
                           onPressed: widget.remove,
                           icon: const Icon(Icons.close),
                         ),

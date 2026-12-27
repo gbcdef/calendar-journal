@@ -1,9 +1,12 @@
 package org.calendarjournal.android
 
 import android.Manifest
+import android.app.LocaleManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -23,6 +26,23 @@ open class JournalActivity : FlutterActivity() {
     }
 
     private var photoPermission: MethodChannel.Result? = null
+    private var languageChannel: MethodChannel? = null
+
+    private fun primarySystemLanguage(): String? {
+        // The Activity's resource configuration may promote a supported
+        // secondary language. Read the user's system order instead.
+        val locales = if (Build.VERSION.SDK_INT >= 33) {
+            getSystemService(LocaleManager::class.java)?.systemLocales ?: LocaleList.getDefault()
+        } else {
+            LocaleList.getDefault()
+        }
+        return locales[0]?.language
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        languageChannel?.invokeMethod("primaryChanged", primarySystemLanguage())
+    }
 
     // Android 14+ can grant limited photo access. Only open URIs chosen by the user.
     private fun canReadPhotoLocation(): Boolean =
@@ -45,6 +65,14 @@ open class JournalActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        languageChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "journal/language").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "primary" -> result.success(primarySystemLanguage())
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "journal/photo").setMethodCallHandler { call, result ->
             when {
                 call.method != "requestMediaLocation" -> result.notImplemented()
@@ -60,8 +88,11 @@ open class JournalActivity : FlutterActivity() {
         engine.platformViewsController.registry.registerViewFactory(
             "journal/trip-map",
             object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-                override fun create(context: Context, viewId: Int, args: Any?) =
-                    TripMap(context, args as ByteArray)
+                override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+                    val params = args as Map<*, *>
+                    val language = if (params["lang"] == "zh") "zh" else "en"
+                    return TripMap(context, params["tracks"] as ByteArray, language)
+                }
             }
         )
     }
@@ -69,8 +100,8 @@ open class JournalActivity : FlutterActivity() {
 
 // The authenticated client fetches the document. Never pass the journal cookie
 // to WebView or let a map navigate back to the server.
-private class TripMap(context: Context, tracks: ByteArray) : PlatformView {
-    private val page = "https://map.invalid/"
+private class TripMap(context: Context, tracks: ByteArray, language: String) : PlatformView {
+    private val page = "https://map.invalid/?lang=$language"
     private val tiles = setOf("tile.openstreetmap.org", "cyberjapandata.gsi.go.jp")
     private val web = WebView(context).apply {
         settings.allowFileAccess = false

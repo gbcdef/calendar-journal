@@ -1,3 +1,4 @@
+use crate::diagnostic::OUTPUT_LIMIT;
 use crate::track::*;
 use anyhow::{ensure, Result};
 use chrono::SecondsFormat;
@@ -34,7 +35,7 @@ fn gpx(groups: &[Group], ride: Option<bool>) -> Result<String> {
                 s.push_str(&p.xml)
             }
             s.push_str("</trkseg>");
-            ensure!(s.len() <= 128 * 1024 * 1024, "处理结果过大");
+            ensure!(s.len() <= 128 * 1024 * 1024, OUTPUT_LIMIT);
         }
         s.push_str("</trk>");
     }

@@ -36,6 +36,7 @@ test('travel validation, deduplication, ownership, immutable originals, updates 
       method: data ? 'POST' : 'GET',
       headers: {
         cookie,
+        'Accept-Language': 'zh',
         'X-Journal': '1',
         ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}),
       },
@@ -88,6 +89,10 @@ test('travel validation, deduplication, ownership, immutable originals, updates 
   assert.match(map.headers.get('content-security-policy')!, /sandbox allow-scripts/)
   assert.match(map.headers.get('cache-control')!, /no-store/)
   const html = await map.text()
+  assert.equal(map.headers.get('content-language'), 'zh')
+  const enMap = await request(path + '/map?lang=en')
+  assert.equal(enMap.headers.get('content-language'), 'en')
+  assert.match(await enMap.text(), /data-language="en"/)
   assert.ok(html.includes('"offset":32400') && !html.includes('{{tracks}}'))
   const download = await request(path + '/archive')
   const zip = await fromBufferPromise(Buffer.from(await download.arrayBuffer()))
@@ -112,6 +117,13 @@ test('travel validation, deduplication, ownership, immutable originals, updates 
     assert.match(r.headers.get('content-disposition')!, /attachment/)
     assert.equal(await r.text(), contents.get('processed/' + file))
   }
+  const tripDir = join(app.dir, 'travel', '1', 'trips')
+  const savedMap = join(tripDir, readdirSync(tripDir).find((name) => !name.startsWith('.'))!, 'processed', 'index.html')
+  const oldTracks = /<script>const tracks=(.*?);/.exec(html)![1]
+  writeFileSync(savedMap, '<!doctype html><title>Legacy player</title><script>const tracks=' + oldTracks + ';</script>')
+  const upgraded = await request(path + '/map?lang=zh')
+  assert.equal(await upgraded.text(), html)
+  assert.match(readFileSync(savedMap, 'utf8'), /Legacy player/)
   await request(path + '/edit', form([], '新名字', 1))
   assert.equal(await (await request(path + '/map')).text(), html)
   await request(path + '/edit', form([], '冲突', 1), 409)

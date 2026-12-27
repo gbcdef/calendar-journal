@@ -1,3 +1,4 @@
+import { apiError, errorNotice, LanguagePicker, language, locale, t, type Notice } from './i18n'
 import { withoutMedia } from '../server/moments.ts'
 import { useState, type ReactNode, type FormEvent } from 'react'
 import { X, BookOpen, LockKeyhole, UserRound, ArrowRight } from 'lucide-react'
@@ -16,9 +17,7 @@ export type State = {
   books: Book[]
   colors: string[]
 }
-export function message(e: unknown) {
-  return e instanceof Error ? e.message : '操作未完成'
-}
+export const message = errorNotice
 export async function api<T = unknown>(
   route: string,
   data?: object,
@@ -30,17 +29,18 @@ export async function api<T = unknown>(
     method,
     signal,
     keepalive: route === 'logout',
-    headers: { 'X-Journal': '1', ...(data && !form ? { 'Content-Type': 'application/json' } : {}) },
+    headers: {
+      'Accept-Language': language(),
+      'X-Journal': '1',
+      ...(data && !form ? { 'Content-Type': 'application/json' } : {}),
+    },
     body: form ? data : JSON.stringify(data),
   })
   if (res.status === 204) return undefined as T
   const value = await res.json()
   if (!res.ok) {
     if (res.status === 401 && route !== 'login') window.dispatchEvent(new Event('expired'))
-    throw Object.assign(
-      new Error(res.status === 429 ? '操作频繁，请稍后再试' : value.error || '操作失败'),
-      { status: res.status },
-    )
+    throw apiError(res.status, res.headers.get('X-Journal-Message'), value.error)
   }
   return value
 }
@@ -56,14 +56,19 @@ export const day = (date: Date) =>
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-')
-export const chinese = (date: string) =>
-  new Date(date.slice(0, 10) + 'T12:00').toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+const localDay = (date: string) => new Date(date.slice(0, 10) + 'T12:00')
+export const displayDate = (date: string) =>
+  localDay(date).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' })
+export const displayMonth = (date: string) =>
+  localDay(date).toLocaleDateString(locale(), { year: 'numeric', month: 'long' })
+export const displayTime = (date: string) =>
+  new Date('2000-01-01T' + date.slice(11, 16)).toLocaleTimeString(locale(), {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: language() === 'en',
   })
-export const week = (date: string) =>
-  '星期' + '日一二三四五六'[new Date(date.slice(0, 10) + 'T12:00').getDay()]
+export const week = (date: string, width: 'long' | 'short' | 'narrow' = 'long') =>
+  localDay(date).toLocaleDateString(locale(), { weekday: width })
 export function Mark() {
   return (
     <span className="mark">
@@ -94,7 +99,7 @@ export function Modal({
       >
         <header>
           <h2>{title}</h2>
-          <button title="关闭" onClick={close}>
+          <button title={t('close')} onClick={close}>
             <X />
           </button>
         </header>
@@ -104,7 +109,7 @@ export function Modal({
   )
 }
 export function Login({ reload }: { reload: () => Promise<void> }) {
-  const [error, set] = useState(''),
+  const [error, set] = useState<Notice>(),
     [busy, wait] = useState(false)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -124,14 +129,13 @@ export function Login({ reload }: { reload: () => Promise<void> }) {
         <div className="cover">
           <div className="brand">
             <Mark />
-            日迹
+            {t('appName')}
           </div>
           <div className="coverText">
-            <small>CALENDAR JOURNAL</small>
             <h1>
-              把日子，
+              {t('marketingLine1')}
               <br />
-              一页页珍藏。
+              {t('marketingLine2')}
             </h1>
           </div>
           <svg
@@ -201,37 +205,38 @@ export function Login({ reload }: { reload: () => Promise<void> }) {
           </svg>
         </div>
         <form onSubmit={submit}>
+          <LanguagePicker />
           <div className="mobileBrand brand">
             <Mark />
-            日迹
+            {t('appName')}
           </div>
-          <h1>欢迎回来</h1>
-          <p>登录你的私人日记本</p>
+          <h1>{t('welcome')}</h1>
+          <p>{t('signInHelp')}</p>
           <label>
-            用户名
+            {t('username')}
             <div className="input">
               <UserRound />
-              <input name="name" required placeholder="输入用户名" autoComplete="username" />
+              <input name="name" required placeholder={t('enterUsername')} autoComplete="username" />
             </div>
           </label>
           <label>
-            密码
+            {t('password')}
             <div className="input">
               <LockKeyhole />
               <input
                 name="password"
                 required
                 type="password"
-                placeholder="输入密码"
+                placeholder={t('enterPassword')}
                 autoComplete="current-password"
               />
             </div>
           </label>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error">{error.text()}</p>}
           <button className="primary" disabled={busy}>
-            {busy ? '正在登录…' : '登录'} <ArrowRight />
+            {busy ? t('signingIn') : t('signIn')} <ArrowRight />
           </button>
-          <small>忘记密码？请联系管理员重置</small>
+          <small>{t('forgotPassword')}</small>
         </form>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import 'package:calendar_journal/core/problem.dart';
+
 import 'dart:io';
 
 import 'package:calendar_journal/core/api.dart';
@@ -79,7 +81,7 @@ void main() {
     await j.sync();
     expect(await j.hasDraft('r1'), isTrue);
     expect(service.tokens, isEmpty);
-    expect(j.status, contains('等待查询地址'));
+    expect(j.status, JournalMessage.draftsPendingAddress);
     service.reachable = true;
     await j.sync();
     expect(await j.hasDraft('r1'), isFalse);

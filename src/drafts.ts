@@ -1,3 +1,4 @@
+import { errorNotice, localError, notice, t, type Notice } from './i18n'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { api, type Item } from './shared'
 import type { Place } from '../server/places.ts'
@@ -101,7 +102,7 @@ export class DraftSession {
   private failures = 0
   private stopped = false
   private cancel = new AbortController()
-  status = ''
+  status?: Notice
   notify = () => {}
   constructor(
     db: IDBPDatabase<Schema>,
@@ -126,12 +127,12 @@ export class DraftSession {
       seq: 0,
       media: item?.media.map((m) => m.identifier) ?? [],
     }
-    this.status = draft ? (this.pending ? '已恢复本机草稿' : '已保存') : ''
+    this.status = draft ? notice(this.pending ? 'restoredLocalDraft' : 'saved') : undefined
   }
   get pending() {
     return this.seq > this.ack.seq
   }
-  private show(text: string) {
+  private show(text: Notice) {
     if (!this.stopped) {
       this.status = text
       this.notify()
@@ -174,7 +175,7 @@ export class DraftSession {
         for (const id of added) this.stored.add(id)
       })
       .catch((e) => {
-        this.show('本机草稿写入失败，请保留此页面并重试')
+        this.show(notice('draftWriteFailed'))
         throw e
       })
     void this.local.catch(() => {})
@@ -184,7 +185,7 @@ export class DraftSession {
     this.fields = fields
     this.seq++
     this.persist()
-    this.show('正在保存…')
+    this.show(notice('saving'))
     this.firstChange ||= Date.now()
     this.schedule(Math.min(900, Math.max(0, 4000 - (Date.now() - this.firstChange))))
   }
@@ -225,10 +226,10 @@ export class DraftSession {
           seq = this.seq
         if (!fields.date || (!fields.text.trim() && !fields.media.length && !this.ack.id)) {
           await this.local
-          this.show('草稿已存本机，请补全日期或内容')
+          this.show(notice('draftIncomplete'))
           return
         }
-        if (!navigator.onLine) throw new TypeError('离线')
+        if (!navigator.onLine) throw new TypeError(t('offline'))
         const form = new FormData(),
           known = new Set(this.ack.media)
         const fresh = fields.media.filter(
@@ -266,7 +267,7 @@ export class DraftSession {
           this.persist()
           await this.local.catch(() => {})
         }
-        this.show('正在同步…')
+        this.show(notice('syncing'))
         const r = await api<{ id: number; rev: number }>('entries', form, 'POST', this.cancel.signal)
         if (this.stopped) return
         this.ack = { ...r, seq, media: fields.media.map((m) => m.identifier) }
@@ -276,18 +277,18 @@ export class DraftSession {
         this.failures = 0
         this.firstChange = 0
       }
-      if (this.seq) this.show('已保存')
+      if (this.seq) this.show(notice('saved'))
     } catch (e) {
       if (this.stopped) return
       const code = (e as { status?: number }).status
       if (code && code < 500 && code !== 429) {
         this.conflict = code === 409 && !this.copyFrom
         await this.local
-        this.show('待同步 · ' + (e as Error).message)
+        this.show({ text: () => t('pendingError', { error: errorNotice(e).text() }) })
       } else {
         // Never claim local durability after an IndexedDB failure.
         await this.local
-        this.show('草稿已存本机，等待同步')
+        this.show(notice('draftWaitingSync'))
         this.schedule(Math.min(30000, 1500 * 2 ** Math.min(this.failures++, 5)))
       }
       throw e
@@ -366,7 +367,7 @@ export async function readTrashedDraft(account: string, key: string) {
   const tx = db.transaction(['trash', 'files'])
   const archived = await tx.objectStore('trash').get(key)
   if (!archived || archived.account !== account || archived.deletedAt + retention <= Date.now())
-    throw Error('这篇草稿已不在垃圾箱中')
+    throw localError('draftNotInTrash')
   const files = new Map<string, File>()
   await Promise.all(
     archived.fields.media.map(async ({ identifier }) => {
@@ -383,12 +384,9 @@ export async function actOnTrash(account: string, item: TrashItem, restore: bool
   const target = JSON.stringify([account, item.id ?? 'new'])
   const action = async () => {
     const local = item.localKey ? await db.get('trash', item.localKey) : undefined
-    if (
-      item.localKey &&
-      (!local || local.account !== account || local.deletedAt + retention <= Date.now())
-    )
-      throw Error('这篇草稿已不在垃圾箱中')
-    if (restore && local && (await db.get('drafts', target))) throw Error('请先处理当前编辑器中的草稿')
+    if (item.localKey && (!local || local.account !== account || local.deletedAt + retention <= Date.now()))
+      throw localError('draftNotInTrash')
+    if (restore && local && (await db.get('drafts', target))) throw localError('finishEditingDraft')
     const doc =
       item.id && item.rev
         ? await api<Item>('trash/' + item.id + (restore ? '/restore' : '/purge'), { rev: item.rev })
@@ -423,7 +421,7 @@ export async function actOnTrash(account: string, item: TrashItem, restore: bool
   }
   return navigator.locks
     ? navigator.locks.request('journal-editor:' + target, { ifAvailable: true }, (lock) => {
-        if (!lock) throw Error('请先关闭正在编辑这篇日记的标签页')
+        if (!lock) throw localError('closeEditingTab')
         return action()
       })
     : action()

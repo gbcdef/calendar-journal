@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import 'api.dart';
 import 'location.dart';
+import 'problem.dart';
 
 const trashDuration = Duration(days: 30);
 const createBin =
@@ -18,11 +19,10 @@ const createBin =
 const uuid = Uuid();
 String digest(String value) => sha256.convert(utf8.encode(value)).toString();
 Json decode(Object? value) => jsonDecode(value as String) as Json;
-String describe(Object e) => switch (e) {
-  ApiError() => e.message,
-  SocketException() || TimeoutException() => '暂时无法连接服务器',
-  _ => '操作失败 · $e',
-};
+// Preserve the on-disk draft labels used by previous app versions.
+const pendingDraftState = '待同步';
+const draftRestoredElsewhere = '这篇日记已在其他设备恢复，请核对本机修改';
+const draftUpdatedElsewhere = '网页已更新，请核对两个版本';
 
 class Journal extends ChangeNotifier {
   Journal(this.api, this.account, this.accountId, this.directory, this.db);
@@ -32,7 +32,8 @@ class Journal extends ChangeNotifier {
   final Directory directory;
   final Database db;
   bool syncing = false, closed = false, expired = false;
-  String status = '';
+  JournalMessage? status;
+  Object? syncError;
   List<Json> books = [];
   bool sundayFirst = false;
   final editing = <String>{};
@@ -116,9 +117,10 @@ class Journal extends ChangeNotifier {
   }
 
   // A draft replaces its remote entry in every view, including counts.
-  static const _docs = '''
+  static const _docs =
+      '''
     WITH docs AS (
-      SELECT k,doc,coalesce(issue,'待同步') AS state FROM draft
+      SELECT k,doc,coalesce(issue,'$pendingDraftState') AS state FROM draft
       UNION ALL SELECT 'r'||id, doc, '' FROM remote
       WHERE NOT EXISTS (SELECT 1 FROM draft WHERE draft.k='r'||remote.id)
         AND NOT EXISTS (SELECT 1 FROM bin WHERE remoteId=remote.id)
@@ -252,7 +254,7 @@ class Journal extends ChangeNotifier {
   Future<void> save(String key, Json doc) async {
     await db.transaction((tx) async {
       if (await _inTrash(tx, key, doc['id'] as int?)) {
-        throw const FormatException('请先从垃圾箱恢复这篇日记');
+        throw const JournalProblem(JournalMessage.restoreFirst);
       }
       await tx.rawInsert(
         'INSERT INTO draft(k,doc) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET doc=excluded.doc',
@@ -293,9 +295,11 @@ class Journal extends ChangeNotifier {
       final index = await api.json('index') as Json;
       if (index['user']['name'] != account ||
           index['user']['id'] != accountId) {
-        throw ApiError(401, '登录账号已变化');
+        throw ApiError(401, '', reason: JournalMessage.accountChanged);
       }
-      if (index['mobileSync'] != 1) throw ApiError(426, '请先更新日迹服务器以启用移动同步');
+      if (index['mobileSync'] != 1) {
+        throw ApiError(426, '', reason: JournalMessage.serverUpgradeRequired);
+      }
       expired = false;
       books = maps(index['books']);
       await db.insert('settings', {
@@ -326,7 +330,7 @@ class Journal extends ChangeNotifier {
             await tx.insert('draft', {
               'k': "r${archived['remoteId']}",
               'doc': jsonEncode(doc),
-              'issue': '这篇日记已在其他设备恢复，请核对本机修改',
+              'issue': draftRestoredElsewhere,
             }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
           await tx.delete('bin', where: restored, whereArgs: activeIds);
@@ -358,7 +362,7 @@ class Journal extends ChangeNotifier {
           if (![400, 404, 409, 413, 415, 422].contains(e.status)) rethrow;
           await db.update(
             'draft',
-            {'issue': e.message},
+            {'issue': e.message.isEmpty ? 'http:${e.status}' : e.message},
             where: 'k=?',
             whereArgs: [key],
           );
@@ -384,13 +388,15 @@ class Journal extends ChangeNotifier {
         changed();
       }
       status = conflict
-          ? '日记已有更新，移入垃圾箱失败，请重新核对'
+          ? JournalMessage.trashConflict
           : waitingForAddress
-          ? '部分草稿等待查询地址，将自动重试'
-          : '已同步';
+          ? JournalMessage.draftsPendingAddress
+          : JournalMessage.synced;
+      syncError = null;
     } catch (e) {
       expired = e is ApiError && e.status == 401;
-      status = '${describe(e)} · 草稿保存在本机';
+      status = null;
+      syncError = e;
     } finally {
       syncing = false;
       changed();
@@ -470,7 +476,7 @@ class Journal extends ChangeNotifier {
         await tx.insert('draft', {
           'k': "r${ack['id']}",
           'doc': jsonEncode(d),
-          if (fresh['rev'] != ack['rev']) 'issue': '网页已更新，请核对两个版本',
+          if (fresh['rev'] != ack['rev']) 'issue': draftUpdatedElsewhere,
         });
       }
     });
@@ -562,7 +568,7 @@ class Journal extends ChangeNotifier {
             await tx.insert('draft', {
               'k': row['k'],
               'doc': row['doc'],
-              'issue': e.message,
+              'issue': e.message.isEmpty ? 'http:${e.status}' : e.message,
             });
           }
           await tx.delete('bin', where: 'k=?', whereArgs: [row['k']]);
@@ -643,7 +649,7 @@ class Journal extends ChangeNotifier {
     final remoteId = row == null ? id : row['remoteId'];
     if (row?['pending'] == 1 || remoteId == null) {
       if (local != null) return local;
-      throw const FormatException('这篇日记已不在垃圾箱中');
+      throw const JournalProblem(JournalMessage.missingFromTrash);
     }
     final Json server;
     try {
@@ -679,7 +685,9 @@ class Journal extends ChangeNotifier {
   }
 
   Future<void> changeTrash(Json item, bool restore) async {
-    if (item['pending'] == true) throw const FormatException('请等待垃圾箱同步后再试');
+    if (item['pending'] == true) {
+      throw const JournalProblem(JournalMessage.waitForTrashSync);
+    }
     final key = item['k'];
     final id = item['id'];
     final records = key == null
@@ -690,7 +698,7 @@ class Journal extends ChangeNotifier {
         (item['deletedAt'] as int) + trashDuration.inMilliseconds <=
         DateTime.now().millisecondsSinceEpoch;
     if (expired || (id == null && local == null)) {
-      throw const FormatException('这篇日记已过期');
+      throw const JournalProblem(JournalMessage.trashExpired);
     }
     Json? restored;
     if (id != null) {
@@ -733,7 +741,7 @@ class Journal extends ChangeNotifier {
     await sync();
     final id = result['id'] as int;
     if (!books.any((b) => b['id'] == id)) {
-      throw const FormatException('日记本已创建，请刷新后再试');
+      throw const JournalProblem(JournalMessage.journalAlreadyCreated);
     }
     return id;
   }
@@ -790,7 +798,9 @@ class Journal extends ChangeNotifier {
       }
     }
     final path = (preview ? media['thumb'] : null) ?? media['src'];
-    if (path == null) throw const FormatException('服务器未保存此附件原件');
+    if (path == null) {
+      throw const JournalProblem(JournalMessage.missingOriginal);
+    }
     final target = _cacheFile(media, path, preview);
     if (preview && media['kind'] == 'photos' && media['src'] != null) {
       final original = _cacheFile(media, media['src'], false);

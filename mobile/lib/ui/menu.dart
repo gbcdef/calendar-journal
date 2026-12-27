@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../main.dart' show ink, accent, paper;
@@ -67,23 +68,25 @@ class JournalMenu extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(14, 24, 14, 22),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 24, 14, 22),
                       child: Row(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.auto_stories_rounded,
                             color: accent,
                             size: 30,
                           ),
-                          SizedBox(width: 14),
-                          Text(
-                            '日迹',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 2,
-                              color: ink,
+                          const SizedBox(width: 14),
+                          Flexible(
+                            child: Text(
+                              context.l10n.appTitle,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1,
+                                color: ink,
+                              ),
                             ),
                           ),
                         ],
@@ -91,32 +94,32 @@ class JournalMenu extends StatelessWidget {
                     ),
                     item(
                       Icons.dashboard_outlined,
-                      '全部日记',
+                      context.l10n.allEntries,
                       view == ViewMode.timeline && !starred && book == null,
                       () => filter(null, false),
                       count: total,
                     ),
                     item(
                       Icons.calendar_month_outlined,
-                      '日历',
+                      context.l10n.calendar,
                       view == ViewMode.calendar,
                       () => select(ViewMode.calendar),
                     ),
                     item(
                       Icons.photo_library_outlined,
-                      '媒体库',
+                      context.l10n.mediaLibrary,
                       view == ViewMode.media,
                       () => select(ViewMode.media),
                     ),
                     item(
                       Icons.route_outlined,
-                      '旅行足迹',
+                      context.l10n.travel,
                       view == ViewMode.trips,
                       () => select(ViewMode.trips),
                     ),
                     item(
                       Icons.star_outline_rounded,
-                      '星标日记',
+                      context.l10n.starredEntries,
                       view == ViewMode.timeline && starred,
                       () => filter(null, true),
                       count: stars,
@@ -127,17 +130,17 @@ class JournalMenu extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 16),
                       child: Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              '日记本',
-                              style: TextStyle(
+                              context.l10n.journals,
+                              style: const TextStyle(
                                 color: accent,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
                           IconButton(
-                            tooltip: '新建日记本',
+                            tooltip: context.l10n.newJournal,
                             onPressed: () => close(createBook),
                             icon: const Icon(Icons.add),
                           ),
@@ -168,7 +171,7 @@ class JournalMenu extends StatelessWidget {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.settings_outlined),
-                title: const Text('设置'),
+                title: Text(context.l10n.settings),
                 subtitle: Text(
                   journal.account,
                   maxLines: 1,
@@ -178,7 +181,7 @@ class JournalMenu extends StatelessWidget {
                 onTap: () => close(settings),
               ),
               const Divider(height: 1),
-              item(Icons.delete_outline, '垃圾箱', false, trash),
+              item(Icons.delete_outline, context.l10n.trash, false, trash),
             ],
           ),
         ),

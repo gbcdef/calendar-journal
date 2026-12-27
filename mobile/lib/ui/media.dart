@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../main.dart' show accent;
@@ -35,7 +36,11 @@ class MediaPage extends StatelessWidget {
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: Text(journal.syncing ? '正在读取媒体…' : '没有匹配的媒体'),
+                child: Text(
+                  journal.syncing
+                      ? context.l10n.loadingMedia
+                      : context.l10n.noMedia,
+                ),
               ),
             ),
           for (final group in groups.entries) ...[
@@ -43,7 +48,7 @@ class MediaPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                 child: Text(
-                  '${group.key.substring(0, 4)} 年 ${int.parse(group.key.substring(5))} 月',
+                  context.l10n.monthYear(DateTime.parse('${group.key}-01')),
                   style: const TextStyle(
                     color: accent,
                     fontWeight: FontWeight.bold,
@@ -66,7 +71,9 @@ class MediaPage extends StatelessWidget {
                   final date = DateTime.parse(row['date']);
                   return Semantics(
                     button: true,
-                    label: '${date.month}月${date.day}日，打开日记',
+                    label: context.l10n.openDatedEntry(
+                      context.l10n.displayDate(date),
+                    ),
                     child: GestureDetector(
                       onTap: () => open(row['k']),
                       child: ClipRRect(
@@ -88,7 +95,7 @@ class MediaPage extends StatelessWidget {
                               left: 8,
                               bottom: 5,
                               child: Text(
-                                '${date.month}月${date.day}日',
+                                context.l10n.monthDay(date),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 12,
@@ -114,7 +121,10 @@ class MediaPage extends StatelessWidget {
           ],
           if (more != null)
             SliverToBoxAdapter(
-              child: TextButton(onPressed: more, child: const Text('更早的媒体')),
+              child: TextButton(
+                onPressed: more,
+                child: Text(context.l10n.earlierMedia),
+              ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 104)),
         ],

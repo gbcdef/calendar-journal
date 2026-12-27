@@ -9,46 +9,86 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/api.dart';
 import 'core/journal.dart';
+import 'core/problem.dart';
+import 'l10n/generated/app_localizations.dart';
+import 'l10n/language.dart';
+import 'ui/language_selector.dart';
 import 'ui/library.dart';
+import 'ui/messages.dart';
 
 const ink = Color(0xff203a36),
     accent = Color(0xff29685e),
     paper = Color(0xfffbfaf6);
 const defaultOrigin = String.fromEnvironment('JOURNAL_DEFAULT_ORIGIN');
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final picker = ImagePickerPlatform.instance;
   if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
-  runApp(const JournalApp());
+  final language = await JournalLanguage.restore();
+  await language.readAndroidSystemLocale();
+  runApp(JournalApp(language: language));
 }
 
-class JournalApp extends StatelessWidget {
-  const JournalApp({super.key});
+class JournalApp extends StatefulWidget {
+  const JournalApp({required this.language, super.key});
+  final JournalLanguage language;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: '日迹',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: accent, surface: paper),
-      scaffoldBackgroundColor: paper,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: paper,
-        foregroundColor: ink,
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+  State<JournalApp> createState() => _JournalAppState();
+}
+
+class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (widget.language.preference == LanguagePreference.system) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.language,
+    builder: (_, _) => LanguageScope(
+      language: widget.language,
+      child: MaterialApp(
+        onGenerateTitle: (context) => context.l10n.appTitle,
+        debugShowCheckedModeBanner: false,
+        locale: widget.language.locale,
+        supportedLocales: const [Locale('en', 'US'), Locale('zh', 'CN')],
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: accent, surface: paper),
+          scaffoldBackgroundColor: paper,
+          appBarTheme: const AppBarTheme(
+            backgroundColor: paper,
+            foregroundColor: ink,
+          ),
+          inputDecorationTheme: const InputDecorationTheme(
+            border: OutlineInputBorder(),
+          ),
+        ),
+        home: SessionGate(language: widget.language),
       ),
     ),
-    home: const SessionGate(),
   );
 }
 
 class SessionGate extends StatefulWidget {
-  const SessionGate({super.key});
+  const SessionGate({required this.language, super.key});
+  final JournalLanguage language;
   @override
   State<SessionGate> createState() => _SessionGateState();
 }
@@ -60,7 +100,7 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
       password = TextEditingController();
   Journal? journal;
   bool loading = true, busy = false, hidden = true;
-  String error = '';
+  Object? error;
   Timer? timer;
   @override
   void initState() {
@@ -89,14 +129,18 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
         await open(s);
       }
     } catch (e) {
-      error = describe(e);
+      error = e;
     }
     if (mounted) setState(() => loading = false);
   }
 
   Future<void> open(Json s) async {
     journal = await Journal.open(
-      JournalApi(s['origin'], s['cookie']),
+      JournalApi(
+        s['origin'],
+        s['cookie'],
+        language: widget.language.apiLanguage,
+      ),
       s['name'],
       s['id'],
       await getApplicationSupportDirectory(),
@@ -109,18 +153,22 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
     if (busy) return;
     setState(() {
       busy = true;
-      error = '';
+      error = null;
     });
     JournalApi? api;
     try {
-      api = JournalApi(serverOrigin(server.text), '');
+      api = JournalApi(
+        serverOrigin(server.text),
+        '',
+        language: widget.language.apiLanguage,
+      );
       await api.json('login', {
         'name': name.text.trim(),
         'password': password.text,
       });
       final index = await api.json('index') as Json;
       if (index['mobileSync'] != 1) {
-        throw const FormatException('请先更新日迹服务器以支持移动同步');
+        throw const JournalProblem(JournalMessage.serverUpgradeRequired);
       }
       final s = {
         'origin': api.origin,
@@ -132,7 +180,7 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
       password.clear();
       await open(s);
     } catch (e) {
-      error = describe(e);
+      error = e;
     } finally {
       api?.client.close();
       if (mounted) setState(() => busy = false);
@@ -189,9 +237,9 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                       size: 45,
                     ),
                     const SizedBox(height: 24),
-                    const Text(
-                      '日迹',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.appTitle,
+                      style: const TextStyle(
                         fontSize: 44,
                         color: ink,
                         fontWeight: FontWeight.w600,
@@ -199,22 +247,26 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text('连接你的日记本'),
+                    Text(context.l10n.connectJournal),
+                    const SizedBox(height: 8),
+                    const LanguageSelector(label: true),
                     const SizedBox(height: 32),
                     TextField(
                       controller: server,
                       keyboardType: TextInputType.url,
                       autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: '服务器地址',
-                        prefixIcon: Icon(Icons.dns_outlined),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.serverAddress,
+                        prefixIcon: const Icon(Icons.dns_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: name,
                       autofillHints: const [AutofillHints.username],
-                      decoration: const InputDecoration(labelText: '用户名'),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.username,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -223,9 +275,9 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => login(),
                       decoration: InputDecoration(
-                        labelText: '密码',
+                        labelText: context.l10n.password,
                         suffixIcon: IconButton(
-                          tooltip: '显示或隐藏密码',
+                          tooltip: context.l10n.showHidePassword,
                           icon: Icon(
                             hidden
                                 ? Icons.visibility_outlined
@@ -235,11 +287,11 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    if (error.isNotEmpty)
+                    if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Text(
-                          error,
+                          describe(error!, context.l10n),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.error,
                           ),
@@ -250,7 +302,9 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: busy ? null : login,
-                        child: Text(busy ? '正在连接…' : '登录'),
+                        child: Text(
+                          busy ? context.l10n.connecting : context.l10n.signIn,
+                        ),
                       ),
                     ),
                   ],

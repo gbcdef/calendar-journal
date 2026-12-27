@@ -1,10 +1,12 @@
+import { count, t, type Notice } from './i18n'
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Music, Pin, Star } from 'lucide-react'
 import {
   api,
   plain,
-  chinese,
+  displayMonth,
+  displayTime,
   week,
   thumb,
   type Summary,
@@ -14,10 +16,10 @@ import {
 } from './shared'
 
 function title(e: Summary) {
-  if (!e.attachments) return '空白日记'
-  if (/[vV]/.test(e.attachments)) return '视频日记'
-  if (e.attachments.includes('a')) return '录音日记'
-  return '照片日记'
+  if (!e.attachments) return t('blankEntry')
+  if (/[vV]/.test(e.attachments)) return t('videoEntry')
+  if (e.attachments.includes('a')) return t('recordingEntry')
+  return t('photoEntry')
 }
 type Props = {
   results: Summary[]
@@ -43,7 +45,7 @@ export function Timeline({ results, books, active, pick, list }: Props) {
     overscan: 4,
   })
   const [cache, update] = useState(new Map<number, Snippet>())
-  const [error, fail] = useState(''),
+  const [error, fail] = useState<Notice>(),
     [retry, again] = useState(0)
   const rows = v.getVirtualItems()
   const need = rows
@@ -62,7 +64,7 @@ export function Timeline({ results, books, active, pick, list }: Props) {
       api<Snippet[]>('snippets', need.split(',').map(Number))
         .then((items) => {
           if (!live) return
-          fail('')
+          fail(undefined)
           update((old) => {
             const next = new Map(old)
             for (const item of items) {
@@ -84,7 +86,7 @@ export function Timeline({ results, books, active, pick, list }: Props) {
   }, [need, retry])
   return (
     <div ref={list} className="scroll">
-      {error && <button onClick={() => again(retry + 1)}>{error} · 重试</button>}
+      {error && <button onClick={() => again(retry + 1)}>{t('retryError', { error: error.text() })}</button>}
       <div className="virtual" style={{ height: v.getTotalSize() }}>
         {rows.map((r) => {
           const e = results[r.index],
@@ -99,21 +101,21 @@ export function Timeline({ results, books, active, pick, list }: Props) {
               style={{ transform: 'translateY(' + r.start + 'px)', height: r.size }}
             >
               {headers[r.index] && (
-                <div className="sectionLabel">
-                  {e.pin ? '置顶' : chinese(e.date).replace(/\d+日$/, '')}
-                </div>
+                <div className="sectionLabel">{e.pin ? t('pinned') : displayMonth(e.date)}</div>
               )}
               <button className={'row ' + (active === e.id ? 'chosen' : '')} onClick={() => pick(e)}>
                 <div className="stamp">
                   <b>{e.date.slice(8, 10)}</b>
-                  {week(e.date).replace('星期', '周')}
+                  {week(e.date, 'short')}
                 </div>
                 <div className={'summary ' + (!snippet ? 'skeleton' : '')}>
                   <strong>{lines[0] || title(e)}</strong>
                   <div>
                     {lines.slice(1).join(' ').trim() ||
                       snippet?.place ||
-                      (e.attachments.length ? e.attachments.length + ' 项媒体' : e.date.slice(11, 16))}
+                      (e.attachments.length
+                        ? count('oneMedia', 'manyMedia', e.attachments.length)
+                        : displayTime(e.date))}
                   </div>
                   <small>
                     <i style={{ background: b?.color }} />

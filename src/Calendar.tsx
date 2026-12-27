@@ -1,8 +1,9 @@
+import { count, locale, t, useLanguage } from './i18n'
 import { useRef, useState, useMemo, useLayoutEffect, memo, type MutableRefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { DayPicker } from 'react-day-picker'
-import { zhCN } from 'react-day-picker/locale'
-import { day, thumb, type Summary } from './shared'
+import { enUS, zhCN } from 'react-day-picker/locale'
+import { day, displayDate, displayMonth, thumb, week, type Summary } from './shared'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 type Props = {
@@ -31,17 +32,17 @@ function Jump({
     m = value % 12
   return (
     <div className="jump">
-      <select aria-label="年份" value={y} onChange={(e) => onChange(+e.target.value * 12 + m)}>
+      <select aria-label={t('year')} value={y} onChange={(e) => onChange(+e.target.value * 12 + m)}>
         {Array.from({ length: end - start + 1 }, (_, i) => (
           <option key={i} value={end - i}>
-            {end - i}年
+            {t('yearOption', { year: end - i })}
           </option>
         ))}
       </select>
-      <select aria-label="月份" value={m} onChange={(e) => onChange(y * 12 + +e.target.value)}>
+      <select aria-label={t('month')} value={m} onChange={(e) => onChange(y * 12 + +e.target.value)}>
         {Array.from({ length: 12 }, (_, i) => (
           <option key={i} value={i}>
-            {i + 1}月
+            {new Date(2000, i, 1).toLocaleDateString(locale(), { month: 'long' })}
           </option>
         ))}
       </select>
@@ -49,12 +50,13 @@ function Jump({
   )
 }
 export const Mini = memo(function Mini({ items, month, change, selected, choose }: Props) {
+  const { language } = useLanguage()
   const logged = useMemo(() => new Set(items.map((e) => e.date.slice(0, 10))), [items])
   const n = serial(month)
   return (
     <div className="mini">
       <div className="calHead">
-        <button title="上个月" onClick={() => change(asDate(n - 1))}>
+        <button title={t('previousMonth')} onClick={() => change(asDate(n - 1))}>
           <ChevronLeft />
         </button>
         <Jump
@@ -63,12 +65,12 @@ export const Mini = memo(function Mini({ items, month, change, selected, choose 
           end={Math.max(new Date().getFullYear() + 5, month.getFullYear())}
           onChange={(i) => change(asDate(i))}
         />
-        <button title="下个月" onClick={() => change(asDate(n + 1))}>
+        <button title={t('nextMonth')} onClick={() => change(asDate(n + 1))}>
           <ChevronRight />
         </button>
       </div>
       <DayPicker
-        locale={zhCN}
+        locale={language === 'zh' ? zhCN : enUS}
         mode="single"
         weekStartsOn={1}
         hideNavigation
@@ -78,7 +80,20 @@ export const Mini = memo(function Mini({ items, month, change, selected, choose 
         onSelect={(_, d) => choose(day(d))}
         modifiers={{ logged: (d) => logged.has(day(d)) }}
         modifiersClassNames={{ logged: 'logged' }}
-        formatters={{ formatWeekdayName: (d) => '一二三四五六日'[(d.getDay() + 6) % 7] }}
+        formatters={{ formatWeekdayName: (d) => week(day(d), 'short') }}
+        labels={{
+          labelGrid: (d) => displayMonth(day(d)),
+          labelDayButton: (d, modifiers) =>
+            [
+              displayDate(day(d)),
+              week(day(d)),
+              modifiers.today && t('today'),
+              modifiers.selected && t('selectedDate'),
+              modifiers.logged && t('hasEntries'),
+            ]
+              .filter(Boolean)
+              .join(', '),
+        }}
       />
     </div>
   )
@@ -95,13 +110,12 @@ const Month = memo(function Month({
   height: number
   choose: Props['choose']
 }) {
+  useLanguage()
   const today = day(new Date()),
     prefix = day(asDate(n)).slice(0, 8)
   return (
     <section data-month={prefix.slice(0, 7)}>
-      <h3>
-        {Math.floor(n / 12)}年 {(n % 12) + 1}月
-      </h3>
+      <h3>{displayMonth(day(asDate(n)))}</h3>
       <div className="dates" style={{ gridAutoRows: height - 5 }}>
         {Array.from({ length: days(n) }, (_, i) => {
           const date = prefix + String(i + 1).padStart(2, '0')
@@ -113,13 +127,15 @@ const Month = memo(function Month({
               className={'cell ' + (data ? 'logged ' : '') + (today === date ? 'rdp-today' : '')}
             >
               <button
-                aria-label={date + (data ? '，' + data.count + ' 篇日记' : '')}
+                aria-label={
+                  displayDate(date) + (data ? ', ' + count('oneEntry', 'manyEntries', data.count) : '')
+                }
                 className={'rdp-day_button ' + (data?.photo ? 'hasPhoto' : '')}
                 onClick={() => choose(date)}
               >
                 {data?.photo && <img loading="lazy" decoding="async" src={data.photo} alt="" />}
                 <span>{i + 1}</span>
-                {data && <small>{data.count} 篇</small>}
+                {data && <small>{count('oneEntry', 'manyEntries', data.count)}</small>}
               </button>
             </div>
           )
@@ -207,11 +223,11 @@ function MonthWindow({ items, month, choose, position, height }: ScrollProps & {
     <>
       <div className="monthTools">
         <Jump value={target ?? visible} start={start} end={end} onChange={(n) => jump(n)} />
-        <button onClick={() => jump(serial(new Date()))}>今天</button>
+        <button onClick={() => jump(serial(new Date()))}>{t('today')}</button>
       </div>
       <div className="weekdays">
-        {Array.from('一二三四五六日').map((s) => (
-          <span key={s}>{s}</span>
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i}>{week('2024-01-0' + (i + 1), 'short')}</span>
         ))}
       </div>
       <div className="scroll months" ref={scroller}>

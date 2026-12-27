@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { journal } from './travel-fixture.ts'
 import sharp from 'sharp'
-test.use({ launchOptions: { executablePath: process.env.CHROMIUM } })
+test.use({ locale: 'zh-CN', launchOptions: { executablePath: process.env.CHROMIUM } })
 async function start(page: Page, app: Awaited<ReturnType<typeof journal>>) {
   await page.goto(app.base)
   await page.fill('[name=name]', 'admin')

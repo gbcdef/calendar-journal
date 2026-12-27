@@ -1,9 +1,11 @@
+import { language, locale, notice, t, type Notice } from './i18n'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ChevronDown, CalendarClock, LocateFixed, MapPin, Search, X } from 'lucide-react'
 import type { Candidate } from '../server/nearby.ts'
 import { api, type Item } from './shared'
 import type { Place, Point, resolvePlace } from '../server/places.ts'
 
+const findingPosition = notice('findingPosition')
 const PlaceSearch = lazy(() => import('./PlaceSearch'))
 const coords = (p: Point) => p.latitude.toFixed(5) + ', ' + p.longitude.toFixed(5)
 type Result = { place: Place; zone?: string; choices: Candidate[] }
@@ -51,11 +53,11 @@ export function EntryDetails({
   location: LocationChange
   setTime: (time: Capture) => void
 }) {
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<Notice>()
   const generation = useRef(0)
   const [suggestion, suggest] = useState<PhotoSuggestion>()
   const [readSaved, selectSaved] = useState(false)
-  const [photoStatus, inform] = useState('')
+  const [photoStatus, inform] = useState<Notice>()
   const candidate = photoId ?? (readSaved ? savedPhoto?.identifier : undefined)
   const [choices, setChoices] = useState<Candidate[]>()
   const [open, toggle] = useState(false)
@@ -65,19 +67,19 @@ export function EntryDetails({
     toggle(false)
     setChoices(options)
     generation.current++
-    setStatus('')
+    setStatus(undefined)
     change(value, true)
   }
   function current(manual: boolean) {
     toggle(false)
     const request = ++generation.current
-    if (!navigator.geolocation) return setStatus('当前浏览器不支持定位')
-    setStatus('正在获取当前位置…')
+    if (!navigator.geolocation) return setStatus(notice('geolocationUnsupported'))
+    setStatus(findingPosition)
     navigator.geolocation.getCurrentPosition(
       async ({ coords: { latitude, longitude, accuracy } }) => {
         if (request !== generation.current) return
         const point = { latitude, longitude }
-        setStatus('')
+        setStatus(undefined)
         setChoices(undefined)
         change({ ...point, placeName: coords(point) }, manual)
         const result = await locate(point, accuracy)
@@ -87,7 +89,8 @@ export function EntryDetails({
         }
       },
       (e) => {
-        if (request === generation.current) setStatus(e.code === 1 ? '定位权限未开启' : '暂时无法定位')
+        if (request === generation.current)
+          setStatus(notice(e.code === 1 ? 'locationPermission' : 'locationUnavailable'))
       },
       { timeout: 10000, maximumAge: 0, enableHighAccuracy: true },
     )
@@ -100,7 +103,7 @@ export function EntryDetails({
   }, [])
   useEffect(() => {
     suggest(undefined)
-    inform('')
+    inform(undefined)
     if (!candidate) return
     let active = true
     const controller = new AbortController()
@@ -108,8 +111,11 @@ export function EntryDetails({
     async function inspect() {
       let file = uploads.get(id)
       if (!file && savedPhoto?.src && savedPhoto.identifier === id) {
-        inform('正在读取照片原件…')
-        const res = await fetch(savedPhoto.src, { signal: controller.signal })
+        inform(notice('readingOriginalPhoto'))
+        const res = await fetch(savedPhoto.src, {
+          headers: { 'Accept-Language': language() },
+          signal: controller.signal,
+        })
         if (!res.ok) throw new Error()
         file = new File([await res.blob()], 'original', { type: res.headers.get('content-type') ?? '' })
       }
@@ -122,11 +128,11 @@ export function EntryDetails({
       if (!active) return
       const time = capture(meta, originalZone.current, result?.zone)
       if (time || result) suggest({ id, time, geo: result })
-      inform(!time && !result && readSaved ? '这张照片未读到拍摄时间或位置' : '')
+      inform(!time && !result && readSaved ? notice('noPhotoDetails') : undefined)
     }
     // An unreadable file never causes a fallback to an older batch.
     void inspect().catch(() => {
-      if (active) inform('照片信息读取失败，可重新选择原图')
+      if (active) inform(notice('photoDetailsFailed'))
     })
     return () => {
       active = false
@@ -145,7 +151,7 @@ export function EntryDetails({
           <button
             type="button"
             className="placeName"
-            aria-label="选择附近地点"
+            aria-label={t('chooseNearby')}
             aria-expanded={open}
             title={address || coords(point)}
             onClick={() => toggle(!open)}
@@ -154,31 +160,31 @@ export function EntryDetails({
             <ChevronDown />
           </button>
         ) : (
-          <span>{status || name || (hasPlace ? '已记录位置' : '未设置位置')}</span>
+          <span>{status?.text() || name || (hasPlace ? t('locationRecorded') : t('noLocation'))}</span>
         )}
         <button
           type="button"
-          title="搜索地点或地址"
+          title={t('searchPlaceOrAddress')}
           onClick={() => {
             toggle(false)
             search(true)
           }}
         >
           <Search />
-          搜索
+          {t('search')}
         </button>
-        <button type="button" onClick={() => current(true)} title="获取当前位置">
+        <button type="button" onClick={() => current(true)} title={t('getPosition')}>
           <LocateFixed />
-          {hasPlace ? '重新定位' : '当前位置'}
+          {hasPlace ? t('locateAgain') : t('currentPosition')}
         </button>
-        {(hasPlace || status.startsWith('正在')) && (
-          <button type="button" title="清除位置" onClick={() => replace(null)}>
+        {(hasPlace || status === findingPosition) && (
+          <button type="button" title={t('clearLocation')} onClick={() => replace(null)}>
             <X />
           </button>
         )}
       </div>
       {searching && (
-        <Suspense fallback={<small>正在打开搜索…</small>}>
+        <Suspense fallback={<small>{t('openingPlaceSearch')}</small>}>
           <PlaceSearch
             fallback={point}
             close={() => search(false)}
@@ -202,31 +208,34 @@ export function EntryDetails({
       <div className="photoOptions" aria-live="polite">
         {savedPhoto && !photoId && !readSaved && (
           <button type="button" onClick={() => selectSaved(true)}>
-            读取已有首张照片的时间和位置
+            {t('readSavedPhoto')}
           </button>
         )}
-        {photoStatus && <small>{photoStatus}</small>}
+        {photoStatus && <small>{photoStatus.text()}</small>}
         {suggestion && candidate === suggestion.id && (
           <div className="photoOption">
             <CalendarClock />
             <div>
               <strong>
                 {suggestion.time && suggestion.geo
-                  ? '用照片的拍摄时间和位置替换日记的创建时间和位置？'
+                  ? t('replacePhotoTimeAndPlace')
                   : suggestion.time
-                    ? '用照片的拍摄时间替换日记的创建时间？'
-                    : '用照片的拍摄位置替换日记的位置？'}
+                    ? t('replacePhotoTime')
+                    : t('replacePhotoPlace')}
               </strong>
               <small>
                 {suggestion.time
-                  ? suggestion.time.date.replace('T', ' ') +
-                    (suggestion.time.zone !== zone ? ' · ' + suggestion.time.zone : '')
-                  : '未读到拍摄时间，保留日记的创建时间'}
+                  ? new Date(suggestion.time.date + 'Z').toLocaleString(locale(), {
+                      timeZone: 'UTC',
+                      dateStyle: 'medium',
+                      timeStyle: 'medium',
+                    }) + (suggestion.time.zone !== zone ? ' · ' + suggestion.time.zone : '')
+                  : t('keepEntryTime')}
               </small>
-              <small>{suggestion.geo?.place.placeName ?? '未读到拍摄位置，保留日记的位置'}</small>
+              <small>{suggestion.geo?.place.placeName ?? t('keepEntryPlace')}</small>
             </div>
             <button type="button" onClick={() => suggest(undefined)}>
-              保留原值
+              {t('keepOriginal')}
             </button>
             <button
               type="button"
@@ -236,7 +245,7 @@ export function EntryDetails({
                 suggest(undefined)
               }}
             >
-              采用照片信息
+              {t('usePhotoDetails')}
             </button>
           </div>
         )}
@@ -285,17 +294,17 @@ function PlacePicker({
     choose({ latitude, longitude, localityName, address, placeName: value.trim() }, options ?? [])
   }
   return (
-    <section className="nearby" aria-label="附近地点">
+    <section className="nearby" aria-label={t('nearbyPlaces')}>
       <div className="nearbyTop">
         <small>{original || coords(point)}</small>
         <button type="button" onClick={close}>
-          收起
+          {t('collapse')}
         </button>
       </div>
       <div className="customPlace">
         <input
-          aria-label="自定义地点"
-          placeholder="输入小区、商场或其他地点"
+          aria-label={t('customPlace')}
+          placeholder={t('customPlacePlaceholder')}
           autoComplete="off"
           maxLength={120}
           value={custom}
@@ -308,7 +317,7 @@ function PlacePicker({
           }}
         />
         <button type="button" disabled={!custom.trim()} onClick={() => select(custom)}>
-          使用
+          {t('use')}
         </button>
       </div>
       <div className="placeList">
@@ -322,26 +331,26 @@ function PlacePicker({
             <MapPin />
             <span>{c.name}</span>
             <small>
-              {c.kind === 'journal' ? '日记 · ' : ''}
-              {c.inside ? '范围内' : c.metres + ' 米'}
+              {c.kind === 'journal' ? t('journalPlace') : ''}
+              {c.inside ? t('insidePlace') : t('distanceMetres', { metres: c.metres })}
             </small>
           </button>
         ))}
         {!options ? (
-          <small>正在查找附近地点…</small>
+          <small>{t('findingNearby')}</small>
         ) : (
-          !options.length && <small>暂无附近地点，可自行填写名称</small>
+          !options.length && <small>{t('noNearbyPlaces')}</small>
         )}
       </div>
       <small>
-        地图数据 ©{' '}
+        {t('mapData')}{' '}
         <a
           href="https://www.openstreetmap.org/copyright"
           referrerPolicy="no-referrer"
           target="_blank"
           rel="noreferrer"
         >
-          OpenStreetMap 贡献者
+          {t('osmContributors')}
         </a>
       </small>
     </section>

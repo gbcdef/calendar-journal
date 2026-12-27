@@ -1,3 +1,4 @@
+import { count, locale, t as translate, type Notice } from './i18n'
 import { useState, useEffect, type ReactNode, type FormEvent } from 'react'
 import {
   ArrowLeft,
@@ -12,21 +13,21 @@ import {
   CarFront,
   Undo2,
 } from 'lucide-react'
-import { Modal, api, message } from './shared'
+import { Modal, api, displayDate, message } from './shared'
 import type { Travel } from '../server/travel.ts'
 import { TripMap } from './TripMap'
 import './travel.css'
 
 const root = '/api/calendar-journal/trips/'
 const outputs = {
-  'merged.gpx': '合并轨迹',
-  'walking.gpx': '步行轨迹',
-  'vehicle.gpx': '坐车轨迹',
-  'index.html': '独立网页',
-  'segments.csv': '行程明细',
-  'routes.kml': '双色线路',
-}
-const km = (n: number) => n.toFixed(2)
+  'merged.gpx': 'mergedTrack',
+  'walking.gpx': 'walkingTrack',
+  'vehicle.gpx': 'vehicleTrack',
+  'index.html': 'standaloneMap',
+  'segments.csv': 'tripDetails',
+  'routes.kml': 'coloredRoutes',
+} as const
+const km = (n: number) => n.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const size = (n: number) => (n / 1024).toFixed(1) + ' KB'
 const link = (t: Travel) => '#/trips/' + t.id
 const route = () => location.hash.split('/')[2] || ''
@@ -45,67 +46,59 @@ function Files({ trip, close }: { trip: Travel; close: () => void }) {
   useEscape(close)
   const path = root + trip.id
   return (
-    <Modal title="旅行文件" close={close}>
+    <Modal title={translate('tripFiles')} close={close}>
       <div className="tripFiles">
         <p>
-          {trip.title} · {trip.counts.points.toLocaleString()} 个轨迹点
+          {trip.title} · {count('onePoint', 'manyPoints', trip.counts.points)}
         </p>
         <a className="bundle" href={path + '/archive'} download>
           <FileDown />
-          打包下载原件和全部结果 · ZIP
+          {translate('downloadTripZip')}
         </a>
-        <h3>处理结果</h3>
+        <h3>{translate('tripOutputs')}</h3>
         {Object.entries(outputs).map(([name, label]) => (
           <a key={name} download href={path + '/file/processed?name=' + name}>
-            {label}
+            {translate(label)}
             <span>{name} ↓</span>
           </a>
         ))}
-        <h3>原始 GPX · {trip.originals.length} 份</h3>
+        <h3>{translate('originalGpx', { files: count('oneFile', 'manyFiles', trip.originals.length) })}</h3>
         {trip.originals.map((f) => (
           <a key={f.name} download href={path + '/file/originals?name=' + encodeURIComponent(f.name)}>
             {f.name}
             <span>{size(f.bytes)} ↓</span>
           </a>
         ))}
-        <p>独立网页可离线查看和回放。分享文件会同时分享精确位置和记录时间。</p>
+        <p>{translate('tripSharingHelp')}</p>
       </div>
     </Modal>
   )
 }
-function Edit({
-  trip,
-  close,
-  done,
-}: {
-  trip?: Travel
-  close: () => void
-  done: (saved: Saved) => void
-}) {
+function Edit({ trip, close, done }: { trip?: Travel; close: () => void; done: (saved: Saved) => void }) {
   const [added, add] = useState<File[]>([]),
     [removed, mark] = useState<string[]>([])
-  const [error, warn] = useState(''),
+  const [error, warn] = useState<Notice>(),
     [busy, wait] = useState(false)
   useEscape(close, busy)
   const kept = trip?.originals.filter((f) => !removed.includes(f.name)) || []
-  const count = kept.length + added.length
+  const fileCount = kept.length + added.length
   const bytes = kept.reduce((s, f) => s + f.bytes, 0) + added.reduce((s, f) => s + f.size, 0)
   const names = [...kept, ...added].map((f) => f.name.normalize('NFC').toUpperCase())
   const problem = names.some((n) => !n.endsWith('.GPX'))
-    ? '请选择 GPX 文件'
-    : new Set(names).size !== count
-      ? '有重名文件，请先移除旧文件或重命名新文件'
-      : count < 1
-        ? '请至少保留一份 GPX'
-        : count > 100
-          ? '最多 100 份 GPX'
+    ? translate('chooseGpx')
+    : new Set(names).size !== fileCount
+      ? translate('duplicateGpxNames')
+      : fileCount < 1
+        ? translate('keepOneGpx')
+        : fileCount > 100
+          ? translate('maxGpx')
           : bytes > 32 * 1024 ** 2
-            ? '总大小不能超过 32 MiB'
+            ? translate('maxTripBytes')
             : ''
   function append(files: FileList) {
     const more = Array.from(files)
     add((prev) => prev.concat(more))
-    warn('')
+    warn(undefined)
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -115,7 +108,7 @@ function Edit({
     for (const name of removed) form.append('remove', name)
     for (const file of added) form.append('files', file)
     wait(true)
-    warn('')
+    warn(undefined)
     try {
       done(await api<Saved>(trip ? 'trips/' + trip.id + '/edit' : 'trips', form))
     } catch (e) {
@@ -125,20 +118,20 @@ function Edit({
   }
   return (
     <Modal
-      title={trip ? '编辑旅行' : '导入旅行'}
+      title={trip ? translate('editTrip') : translate('importTrip')}
       close={() => {
         if (!busy) close()
       }}
     >
       <form className="tripForm" onSubmit={save}>
         <label>
-          旅行名称
+          {translate('tripName')}
           <input
             name="title"
             defaultValue={trip?.title}
             maxLength={60}
             required={!!trip}
-            placeholder="选填，默认使用出发日期"
+            placeholder={translate('defaultTripName')}
             disabled={busy}
           />
         </label>
@@ -151,7 +144,7 @@ function Edit({
           }}
         >
           <Upload />
-          点击选择或拖入 GPX 文件
+          {translate('pickOrDropGpx')}
           <input
             type="file"
             accept=".gpx"
@@ -164,12 +157,13 @@ function Edit({
           />
         </label>
         <div className="spread">
-          轨迹文件
+          {translate('tracks')}
           <small>
-            {count} 份{' '}
+            {count('oneFile', 'manyFiles', fileCount)}
             {trip && (
               <>
-                · 新增 {added.length} · 移除 {removed.length}{' '}
+                {' · '}
+                {translate('tripFileChanges', { added: added.length, removed: removed.length })}
               </>
             )}
             · {(bytes / 1024 ** 2).toFixed(2)} MiB
@@ -180,15 +174,15 @@ function Edit({
             <div key={i}>
               <div>
                 {f.name}
-                <small>新增 · {size(f.size)}</small>
+                <small>{translate('addedFile', { size: size(f.size) })}</small>
               </div>
               <button
                 type="button"
-                title="取消添加"
+                title={translate('cancelAddition')}
                 disabled={busy}
                 onClick={() => {
                   add(added.filter((_, j) => j !== i))
-                  warn('')
+                  warn(undefined)
                 }}
               >
                 <X />
@@ -209,16 +203,16 @@ function Edit({
                   aria-pressed={off}
                   onClick={() => {
                     mark(off ? removed.filter((n) => n !== f.name) : [...removed, f.name])
-                    warn('')
+                    warn(undefined)
                   }}
                 >
                   {off ? (
                     <>
                       <Undo2 />
-                      撤销移除
+                      {translate('undoRemoval')}
                     </>
                   ) : (
-                    '移除'
+                    translate('remove')
                   )}
                 </button>
               </div>
@@ -226,18 +220,22 @@ function Edit({
           })}
         </div>
         <small>
-          每趟最多 100 份、32 MiB、12 万个轨迹点。
-          {trip
-            ? '保存后重新整理轨迹，移除的原件会单独归档。'
-            : '原件会完整保留。打开地图时，在线底图服务会收到瓦片范围和 IP。'}
+          {translate('tripLimits')}
+          {trip ? translate('reprocessTripHelp') : translate('tripPrivacy')}
         </small>
-        {error || (problem && (trip || count > 0)) ? <div role="alert">{error || problem}</div> : null}
+        {error?.text() || (problem && (trip || fileCount > 0)) ? (
+          <div role="alert">{error?.text() || problem}</div>
+        ) : null}
         <div className="actions">
           <button type="button" onClick={close} disabled={busy}>
-            取消
+            {translate('cancel')}
           </button>
           <button className="primary" disabled={busy || !!problem}>
-            {busy ? '正在整理轨迹…' : trip ? '保存修改' : '导入并查看地图'}
+            {busy
+              ? translate('processingTracks')
+              : trip
+                ? translate('saveChanges')
+                : translate('importAndOpenMap')}
           </button>
         </div>
       </form>
@@ -265,10 +263,10 @@ function FirstTrip({ start }: { start: () => void }) {
         <path fill="#1089de" d="M221 84s-17-16-17-27a17 17 0 0 1 34 0c0 11-17 27-17 27Z" />
         <circle cx="221" cy="57" r="6" fill="white" />
       </svg>
-      <h2>导入第一趟旅行</h2>
-      <p>选择同一趟旅行的 GPX 文件，自动合并轨迹，区分步行和坐车。</p>
+      <h2>{translate('firstTrip')}</h2>
+      <p>{translate('firstTripHelp')}</p>
       <button className="primary" onClick={start}>
-        选择轨迹文件
+        {translate('chooseTracks')}
         <ArrowRight />
       </button>
     </div>
@@ -277,7 +275,7 @@ function FirstTrip({ start }: { start: () => void }) {
 type Dialog = { type: 'edit'; trip?: Travel } | { type: 'files'; trip: Travel }
 export default function TravelLibrary({ controls }: { controls: ReactNode }) {
   const [trips, set] = useState<Travel[]>(),
-    [error, warn] = useState(''),
+    [error, warn] = useState<Notice>(),
     [retry, reload] = useState(0)
   const [id, choose] = useState(route),
     [existing, duplicate] = useState('')
@@ -331,53 +329,53 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
         {controls}
         {id ? (
           <>
-            <a href="#/trips" aria-label="所有旅行">
+            <a href="#/trips" aria-label={translate('allTrips')}>
               <ArrowLeft />
             </a>
-            <h2>{active?.title || '旅行足迹'}</h2>
+            <h2>{active?.title || translate('trips')}</h2>
             {active && (
               <>
-                <button aria-label="编辑旅行" onClick={() => edit(active)}>
+                <button aria-label={translate('editTrip')} onClick={() => edit(active)}>
                   <PenLine />
-                  <span>编辑</span>
+                  <span>{translate('edit')}</span>
                 </button>
-                <button className="primary" aria-label="旅行文件" onClick={() => files(active)}>
+                <button className="primary" aria-label={translate('tripFiles')} onClick={() => files(active)}>
                   <FolderOpen />
-                  <span>旅行文件</span>
+                  <span>{translate('tripFiles')}</span>
                 </button>
               </>
             )}
           </>
         ) : (
           <>
-            <h2>旅行足迹</h2>
+            <h2>{translate('trips')}</h2>
             <button className="primary" disabled={!trips} onClick={() => edit()}>
               <Upload />
-              导入 GPX
+              {translate('importGpx')}
             </button>
           </>
         )}
       </header>
       {error ? (
         <div className="empty">
-          {error}
+          {error.text()}
           <button
             onClick={() => {
-              warn('')
+              warn(undefined)
               reload(retry + 1)
             }}
           >
-            重试
+            {translate('retry')}
           </button>
         </div>
       ) : !trips ? (
-        <div className="loading">正在读取旅行…</div>
+        <div className="loading">{translate('loadingTrips')}</div>
       ) : active ? (
         <>
           {existing === id && (
             <div role="status">
-              已导入过这批文件，已打开原旅行。
-              <button aria-label="知道了" onClick={() => duplicate('')}>
+              {translate('reopenedTrip')}
+              <button aria-label={translate('dismiss')} onClick={() => duplicate('')}>
                 <X />
               </button>
             </div>
@@ -386,7 +384,8 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
         </>
       ) : id ? (
         <div className="empty">
-          旅行不存在或无权查看<a href="#/trips">所有旅行</a>
+          {translate('tripUnavailable')}
+          <a href="#/trips">{translate('allTrips')}</a>
         </div>
       ) : !trips.length ? (
         <FirstTrip start={() => edit()} />
@@ -395,10 +394,12 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
           <div className="tripList">
             <div className="tripTools">
               <div>
-                <h2>我的旅行</h2>
+                <h2>{translate('myTrips')}</h2>
                 <p>
-                  {trips.length} 趟旅行 · 累计 {km(trips.reduce((s, t) => s + t.walking + t.vehicle, 0))}{' '}
-                  km
+                  {translate('tripDistance', {
+                    trips: count('oneTrip', 'manyTrips', trips.length),
+                    distance: km(trips.reduce((s, t) => s + t.walking + t.vehicle, 0)),
+                  })}
                 </p>
               </div>
               <div className="tripFilter">
@@ -406,21 +407,21 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
                   <Search size={17} />
                   <input
                     type="search"
-                    aria-label="搜索旅行名称"
-                    placeholder="搜索旅行名称"
+                    aria-label={translate('searchTripName')}
+                    placeholder={translate('searchTripName')}
                     value={q}
                     onChange={(e) => search(e.target.value)}
                   />
                 </label>
                 <input
                   type="date"
-                  aria-label="按日期查找"
+                  aria-label={translate('filterTripDate')}
                   value={date}
                   onChange={(e) => filter(e.target.value)}
                 />
                 {(date || q) && (
                   <button
-                    title="清除筛选"
+                    title={translate('clearFilters')}
                     onClick={() => {
                       filter('')
                       search('')
@@ -431,16 +432,20 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
                 )}
               </div>
             </div>
-            {!shown?.length && <div className="empty">没有匹配的旅行，请调整名称或日期。</div>}
+            {!shown?.length && <div className="empty">{translate('noMatchingTrips')}</div>}
             {shown?.map((t) => (
               <div className="tripCard" key={t.id}>
-                <a href={link(t)} aria-label={'打开' + t.title + '地图'}>
-                  <img loading="lazy" alt="轨迹缩略图" src={root + t.id + '/preview?v=' + t.revision} />
+                <a href={link(t)} aria-label={translate('openTripMap', { title: t.title })}>
+                  <img
+                    loading="lazy"
+                    alt={translate('trackThumbnail')}
+                    src={root + t.id + '/preview?v=' + t.revision}
+                  />
                 </a>
                 <div className="tripInfo">
                   <small>
-                    {t.start.replaceAll('-', '.')}
-                    {t.end !== t.start && ' — ' + t.end.replaceAll('-', '.')}
+                    {displayDate(t.start)}
+                    {t.end !== t.start && ' — ' + displayDate(t.end)}
                   </small>
                   <h2>
                     <a href={link(t)}>{t.title}</a>
@@ -451,24 +456,25 @@ export default function TravelLibrary({ controls }: { controls: ReactNode }) {
                     </b>
                     <span>
                       <Footprints />
-                      步行 {km(t.walking)} km
+                      {translate('walkingDistance', { distance: km(t.walking) })}
                     </span>
                     <span>
                       <CarFront />
-                      坐车 {km(t.vehicle)} km
+                      {translate('drivingDistance', { distance: km(t.vehicle) })}
                     </span>
                   </div>
                   <div className="tripLinks">
                     <button onClick={() => files(t)}>
                       <FolderOpen />
-                      {t.originals.length} 份原件 · {t.groups} 组行程
+                      {count('oneOriginal', 'manyOriginals', t.originals.length)} ·{' '}
+                      {count('oneTrackGroup', 'manyTrackGroups', t.groups)}
                     </button>
                     <button onClick={() => edit(t)}>
                       <PenLine />
-                      编辑
+                      {translate('edit')}
                     </button>
                     <a href={link(t)}>
-                      查看地图
+                      {translate('viewMap')}
                       <ArrowRight />
                     </a>
                   </div>

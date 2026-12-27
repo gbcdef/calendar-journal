@@ -1,7 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
+import { language, t, useLanguage } from './i18n'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 
 export function TripMap({ src }: { src: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const current = useLanguage().language
+  const source = useMemo(() => {
+    const url = new URL(src, location.href)
+    url.searchParams.set('lang', language())
+    return url.href
+  }, [src])
+  function sendLanguage() {
+    frame.current?.contentWindow?.postMessage({ type: 'journal-map-language', lang: language() }, '*')
+  }
+  useLayoutEffect(sendLanguage, [current])
   useLayoutEffect(() => {
     const controller = new AbortController()
     async function tile(event: MessageEvent) {
@@ -32,7 +43,7 @@ export function TripMap({ src }: { src: string }) {
           signal: controller.signal,
         })
         if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
-          throw new Error('底图不可用')
+          throw new Error(t('basemapUnavailable'))
         port.postMessage(await response.blob())
       } catch {
         port.postMessage(null)
@@ -46,5 +57,7 @@ export function TripMap({ src }: { src: string }) {
       controller.abort()
     }
   }, [src])
-  return <iframe ref={frame} title="行程地图" sandbox="allow-scripts" src={src} />
+  return (
+    <iframe ref={frame} title={t('tripMap')} sandbox="allow-scripts" src={source} onLoad={sendLanguage} />
+  )
 }

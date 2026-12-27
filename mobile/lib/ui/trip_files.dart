@@ -1,8 +1,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/problem.dart';
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
-import '../core/journal.dart';
 import '../core/trips.dart';
 import '../main.dart' show accent;
 
@@ -19,7 +21,7 @@ class _TripEditorState extends State<TripEditor> {
   final added = <PlatformFile>[];
   final removed = <String>{};
   bool busy = false;
-  String? error;
+  Object? error;
 
   @override
   void dispose() {
@@ -35,14 +37,14 @@ class _TripEditorState extends State<TripEditor> {
       if (files.any(
         (f) => f.path == null || !f.name.toLowerCase().endsWith('.gpx'),
       )) {
-        throw const FormatException('请选择可读取的 GPX 文件');
+        throw const JournalProblem(JournalMessage.chooseReadableGpx);
       }
       setState(() {
         error = null;
         added.addAll(files);
       });
     } catch (e) {
-      if (mounted) setState(() => error = describe(e));
+      if (mounted) setState(() => error = e);
     }
   }
 
@@ -64,7 +66,7 @@ class _TripEditorState extends State<TripEditor> {
       if (mounted) {
         setState(() {
           busy = false;
-          error = describe(e);
+          error = e;
         });
       }
     }
@@ -82,36 +84,43 @@ class _TripEditorState extends State<TripEditor> {
         kept.fold<int>(0, (n, f) => n + (f['bytes'] as int)) +
         added.fold<int>(0, (n, f) => n + (f.lengthSync() ?? 0));
     final problem = names.isEmpty
-        ? '请至少保留一份 GPX'
+        ? context.l10n.keepGpx
         : names.length > 100 || bytes > 32 * 1024 * 1024
-        ? '每趟最多 100 份文件，合计 32 MiB'
+        ? context.l10n.gpxLimit
         : names.map((s) => s.toUpperCase()).toSet().length != names.length
-        ? '文件重名，请先移除重复项'
+        ? context.l10n.duplicateFiles
         : widget.trip != null && title.text.trim().isEmpty
-        ? '请输入旅行名称'
+        ? context.l10n.enterTripName
         : null;
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(title: Text(widget.trip == null ? '导入旅行' : '编辑旅行')),
+        appBar: AppBar(
+          title: Text(
+            widget.trip == null
+                ? context.l10n.importTrip
+                : context.l10n.editTrip,
+          ),
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
               TextField(
                 controller: title,
+                hintLocales: [Localizations.localeOf(context)],
                 enabled: !busy,
                 maxLength: 60,
                 onChanged: (_) => setState(() => error = null),
-                decoration: const InputDecoration(
-                  labelText: '旅行名称',
-                  hintText: '选填，默认使用出发日期',
+                decoration: InputDecoration(
+                  labelText: context.l10n.tripName,
+                  hintText: context.l10n.tripNameHint,
                 ),
               ),
               OutlinedButton.icon(
                 onPressed: busy ? null : pick,
                 icon: const Icon(Icons.upload_file),
-                label: const Text('选择 GPX 文件'),
+                label: Text(context.l10n.chooseGpx),
               ),
               for (final f in originals)
                 ListTile(
@@ -133,7 +142,11 @@ class _TripEditorState extends State<TripEditor> {
                               removed.add(f['name']);
                             }
                           }),
-                    child: Text(removed.contains(f['name']) ? '撤销移除' : '移除'),
+                    child: Text(
+                      removed.contains(f['name'])
+                          ? context.l10n.undoRemove
+                          : context.l10n.remove,
+                    ),
                   ),
                 ),
               for (final f in added)
@@ -141,7 +154,7 @@ class _TripEditorState extends State<TripEditor> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(f.name),
                   trailing: IconButton(
-                    tooltip: '取消添加',
+                    tooltip: context.l10n.cancelAdd,
                     icon: const Icon(Icons.close),
                     onPressed: busy
                         ? null
@@ -152,11 +165,11 @@ class _TripEditorState extends State<TripEditor> {
                   ),
                 ),
               const SizedBox(height: 16),
-              const Text('每趟最多 100 份、32 MiB、12 万个轨迹点。原件会保留在日迹服务器，移除的文件会单独归档。'),
+              Text(context.l10n.gpxLimitsDescription),
               const SizedBox(height: 16),
               if (error != null || problem != null)
                 Text(
-                  error ?? problem!,
+                  error == null ? problem! : describe(error!, context.l10n),
                   style: TextStyle(
                     color: error == null
                         ? accent
@@ -168,16 +181,13 @@ class _TripEditorState extends State<TripEditor> {
                 onPressed: busy || problem != null ? null : save,
                 child: Text(
                   busy
-                      ? '正在整理轨迹…'
+                      ? context.l10n.processingTracks
                       : widget.trip == null
-                      ? '导入并查看地图'
-                      : '保存修改',
+                      ? context.l10n.importAndViewMap
+                      : context.l10n.saveChanges,
                 ),
               ),
-              const Text(
-                '打开地图时，在线底图服务会收到瓦片范围和 IP。',
-                style: TextStyle(fontSize: 12),
-              ),
+              Text(context.l10n.mapDisclosure, style: TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -206,9 +216,9 @@ class _TripFilesState extends State<TripFiles> {
         mimeType: name == null ? 'application/zip' : 'application/octet-stream',
         data: widget.api.tripFile(widget.trip, name: name, original: original),
       );
-      if (mounted && saved != null) message('文件已保存');
+      if (mounted && saved != null) message(context.l10n.fileSaved);
     } catch (e) {
-      if (mounted) message(describe(e));
+      if (mounted) message(describe(e, context.l10n));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -221,7 +231,7 @@ class _TripFilesState extends State<TripFiles> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
-      appBar: AppBar(title: const Text('旅行文件')),
+      appBar: AppBar(title: Text(context.l10n.tripFiles)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -231,17 +241,24 @@ class _TripFilesState extends State<TripFiles> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            const Text('文件包含精确位置和记录时间，请谨慎分享。'),
+            Text(context.l10n.sharingLocationWarning),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: busy ? null : () => download(),
               icon: const Icon(Icons.archive_outlined),
-              label: const Text('下载原件和全部结果 · ZIP'),
+              label: Text(context.l10n.downloadTripZip),
             ),
             if (busy) const LinearProgressIndicator(),
             const Divider(height: 32),
-            const Text('处理结果', style: TextStyle(color: accent)),
-            for (final item in tripOutputs.entries)
+            Text(context.l10n.processedFiles, style: TextStyle(color: accent)),
+            for (final item in {
+              'merged.gpx': context.l10n.mergedTrack,
+              'walking.gpx': context.l10n.walkingTrack,
+              'vehicle.gpx': context.l10n.vehicleTrack,
+              'index.html': context.l10n.standaloneMap,
+              'segments.csv': context.l10n.tripDetails,
+              'routes.kml': context.l10n.coloredRoutes,
+            }.entries)
               ListTile(
                 title: Text(item.value),
                 subtitle: Text(item.key),
@@ -249,7 +266,7 @@ class _TripFilesState extends State<TripFiles> {
                 onTap: busy ? null : () => download(item.key),
               ),
             const Divider(height: 32),
-            const Text('原始 GPX', style: TextStyle(color: accent)),
+            Text(context.l10n.originalGpx, style: TextStyle(color: accent)),
             for (final file in widget.trip.originals)
               ListTile(
                 title: Text(file['name']),

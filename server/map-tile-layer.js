@@ -8,13 +8,13 @@ L.TileLayer.addInitHook(function () {
     channel.port1.onmessage = ({ data }) => {
       channel.port1.close()
       if (!(data instanceof Blob)) {
-        done(new Error('底图请求失败'), img)
+        done(new Error('Tile request failed'), img)
         return
       }
       const url = URL.createObjectURL(data)
       img.onload = img.onerror = (event) => {
         URL.revokeObjectURL(url)
-        done(event.type === 'load' ? null : new Error('无法显示底图'), img)
+        done(event.type === 'load' ? null : new Error('Tile could not be displayed'), img)
       }
       img.src = url
     }

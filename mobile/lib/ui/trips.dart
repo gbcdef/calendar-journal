@@ -7,8 +7,9 @@ import 'package:flutter/services.dart' show StandardMessageCodec;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
-import '../core/journal.dart';
 import '../core/trips.dart';
 import '../main.dart' show accent, ink;
 import 'calendar.dart';
@@ -25,7 +26,7 @@ class TripsPage extends StatefulWidget {
 class _TripsPageState extends State<TripsPage> {
   List<Trip>? trips;
   String day = '';
-  String? error;
+  Object? error;
   int serial = 0;
   @override
   void initState() {
@@ -44,17 +45,19 @@ class _TripsPageState extends State<TripsPage> {
         });
       }
     } catch (e) {
-      if (mounted && current == serial) setState(() => error = describe(e));
+      if (mounted && current == serial) setState(() => error = e);
     }
   }
 
   Future<void> filter() async {
-    final date = await showDatePicker(
+    final date = await showDialog<DateTime>(
       context: context,
-      initialDate: DateTime.tryParse(day) ?? DateTime.now(),
-      firstDate: DateTime(1),
-      lastDate: DateTime(9999, 12, 31),
-      helpText: '按旅行日期查找',
+      builder: (dialog) => DatePickerDialog(
+        initialDate: DateTime.tryParse(day) ?? DateTime.now(),
+        firstDate: DateTime(1),
+        lastDate: DateTime(9999, 12, 31),
+        helpText: dialog.l10n.findByTripDate,
+      ),
     );
     if (mounted && date != null) setState(() => day = dateKey(date));
   }
@@ -102,7 +105,7 @@ class _TripsPageState extends State<TripsPage> {
     if (all == null) {
       return error == null
           ? const Center(child: CircularProgressIndicator())
-          : _Retry(error!, refresh);
+          : _Retry(describe(error!, context.l10n), refresh);
     }
     final shown = all.where((t) => t.matches(widget.query, day)).toList();
     final total = all.fold<num>(0, (n, t) => n + t.distance);
@@ -125,35 +128,38 @@ class _TripsPageState extends State<TripsPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${all.length} 趟旅行',
+                            context.l10n.tripCount(all.length),
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           Text(
-                            '累计 ${total.toStringAsFixed(2)} km',
+                            context.l10n.distanceTotal(
+                              total.toStringAsFixed(2),
+                            ),
                             style: const TextStyle(color: accent),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
-                      tooltip: '按日期查找',
+                      tooltip: context.l10n.findByDate,
                       onPressed: filter,
                       icon: const Icon(Icons.date_range_outlined),
                     ),
                     FilledButton.icon(
                       onPressed: () => edit(),
                       icon: const Icon(Icons.add),
-                      label: const Text('导入 GPX'),
+                      label: Text(context.l10n.importGpx),
                     ),
                   ],
                 ),
                 if (day.isNotEmpty)
                   InputChip(
-                    label: Text(day),
+                    label: Text(context.l10n.displayDate(DateTime.parse(day))),
                     onPressed: filter,
                     onDeleted: () => setState(() => day = ''),
                   ),
-                if (error != null) _Retry(error!, refresh),
+                if (error != null)
+                  _Retry(describe(error!, context.l10n), refresh),
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -163,8 +169,8 @@ class _TripsPageState extends State<TripsPage> {
                     child: Center(
                       child: Text(
                         all.isEmpty
-                            ? '导入第一趟旅行\n选择同一趟旅行的 GPX 文件，自动合并轨迹并区分步行和坐车。'
-                            : '没有匹配的旅行，请调整名称或日期。',
+                            ? context.l10n.firstTrip
+                            : context.l10n.noTrips,
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -195,8 +201,10 @@ class _TripsPageState extends State<TripsPage> {
                       children: [
                         Text(
                           trip.start == trip.end
-                              ? trip.start
-                              : '${trip.start} — ${trip.end}',
+                              ? context.l10n.displayDate(
+                                  DateTime.parse(trip.start),
+                                )
+                              : '${context.l10n.displayDate(DateTime.parse(trip.start))} – ${context.l10n.displayDate(DateTime.parse(trip.end))}',
                           style: const TextStyle(color: accent),
                         ),
                         const SizedBox(height: 4),
@@ -219,13 +227,21 @@ class _TripsPageState extends State<TripsPage> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            Text('步行 ${trip.walking.toStringAsFixed(2)} km'),
-                            Text('坐车 ${trip.vehicle.toStringAsFixed(2)} km'),
+                            Text(
+                              context.l10n.distanceWalking(
+                                trip.walking.toStringAsFixed(2),
+                              ),
+                            ),
+                            Text(
+                              context.l10n.distanceVehicle(
+                                trip.vehicle.toStringAsFixed(2),
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${trip.originals.length} 份原件 · ${trip.groups} 组行程',
+                          '${context.l10n.tripOriginals(trip.originals.length)} · ${context.l10n.tripGroups(trip.groups)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -237,12 +253,12 @@ class _TripsPageState extends State<TripsPage> {
                     child: Row(
                       children: [
                         IconButton(
-                          tooltip: '旅行文件',
+                          tooltip: context.l10n.tripFiles,
                           icon: const Icon(Icons.folder_open_outlined),
                           onPressed: () => files(trip),
                         ),
                         IconButton(
-                          tooltip: '编辑旅行',
+                          tooltip: context.l10n.editTrip,
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () => edit(trip),
                         ),
@@ -250,7 +266,7 @@ class _TripsPageState extends State<TripsPage> {
                         TextButton.icon(
                           onPressed: () => open(trip),
                           icon: const Icon(Icons.map_outlined),
-                          label: const Text('查看地图'),
+                          label: Text(context.l10n.viewMap),
                         ),
                       ],
                     ),
@@ -280,7 +296,7 @@ class _Retry extends StatelessWidget {
           TextButton.icon(
             onPressed: retry,
             icon: const Icon(Icons.refresh),
-            label: const Text('重试'),
+            label: Text(context.l10n.retry),
           ),
         ],
       ),
@@ -309,7 +325,7 @@ class _TripPreviewState extends State<_TripPreview> {
             ? SvgPicture.memory(
                 snap.data!,
                 fit: BoxFit.cover,
-                semanticsLabel: '轨迹缩略图',
+                semanticsLabel: context.l10n.trackThumbnail,
                 errorBuilder: (_, _, _) => const Icon(Icons.route_outlined),
               )
             : const Icon(Icons.route_outlined, color: accent, size: 40),
@@ -350,7 +366,7 @@ class _MapPageState extends State<_MapPage> {
       title: Text(trip.title, overflow: TextOverflow.ellipsis),
       actions: [
         IconButton(
-          tooltip: '编辑旅行',
+          tooltip: context.l10n.editTrip,
           onPressed: () async {
             final updated = await widget.edit(trip);
             if (mounted && updated != null) reload(updated);
@@ -358,7 +374,7 @@ class _MapPageState extends State<_MapPage> {
           icon: const Icon(Icons.edit_outlined),
         ),
         IconButton(
-          tooltip: '旅行文件',
+          tooltip: context.l10n.tripFiles,
           onPressed: () => widget.files(trip),
           icon: const Icon(Icons.folder_open_outlined),
         ),
@@ -369,8 +385,9 @@ class _MapPageState extends State<_MapPage> {
         children: [
           if (duplicate)
             ListTile(
-              title: const Text('这批文件已导入，已打开原旅行。'),
+              title: Text(context.l10n.tripAlreadyImported),
               trailing: IconButton(
+                tooltip: context.l10n.dismissNotice,
                 onPressed: () => setState(() => duplicate = false),
                 icon: const Icon(Icons.close),
               ),
@@ -383,15 +400,25 @@ class _MapPageState extends State<_MapPage> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snap.hasError) {
-                  return _Retry(describe(snap.error!), () => reload(trip));
+                  return _Retry(
+                    describe(snap.error!, context.l10n),
+                    () => reload(trip),
+                  );
                 }
                 return AndroidView(
-                  key: ValueKey(trip.revision),
+                  key: ValueKey((
+                    trip.id,
+                    trip.revision,
+                    context.l10n.localeName,
+                  )),
                   viewType: 'journal/trip-map',
                   gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
                     Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new),
                   },
-                  creationParams: snap.data!,
+                  creationParams: {
+                    'tracks': snap.data!,
+                    'lang': context.l10n.localeName,
+                  },
                   creationParamsCodec: const StandardMessageCodec(),
                 );
               },

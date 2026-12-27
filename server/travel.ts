@@ -1,4 +1,7 @@
-import { Readable } from 'node:stream'
+import { isServerMessage } from './messages.ts'
+import { preferredLanguage, requestLanguage, type Language } from './locale.ts'
+import type { Readable } from 'node:stream'
+import { text } from 'node:stream/consumers'
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -111,7 +114,7 @@ function loadLibrary(owner: number) {
   function lookup(id: string) {
     const row = db.prepare('SELECT folder,info FROM journal_trips WHERE id=?').get(id) as
       RecordRow | undefined
-    check(row, '旅行不存在', 404)
+    check(row, 'tripMissing', 404)
     return {
       dir: join(trips, row.folder),
       folder: row.folder,
@@ -126,7 +129,7 @@ function library(owner: number) {
 }
 
 async function receive(req: FastifyRequest) {
-  check(Number(req.headers['content-length'] || 0) <= maxBytes, '请求超过 32 MiB', 413)
+  check(Number(req.headers['content-length'] || 0) <= maxBytes, 'oversizedRequest', 413)
   const uploads: { name: string; bytes: Buffer }[] = [],
     remove = new Set<string>()
   let title: string | undefined,
@@ -137,23 +140,23 @@ async function receive(req: FastifyRequest) {
     limits: { fileSize: maxBytes, files: 100, fields: 102, parts: 202, fieldSize: 1024 },
   })) {
     if (part.type === 'file') {
-      check(part.fieldname === 'files', '请上传 GPX 文件')
+      check(part.fieldname === 'files', 'gpxRequired')
       const name = filename.safeParse(part.filename?.normalize('NFC'))
-      check(name.success, '请上传普通 .gpx 文件，文件名不能包含路径或特殊前缀')
+      check(name.success, 'invalidGpxFilename')
       const chunks: Buffer[] = []
       for await (const bytes of part.file) {
         size += bytes.length
-        check(size <= maxBytes, '文件超过 32 MiB', 413)
+        check(size <= maxBytes, 'oversizedFile', 413)
         chunks.push(bytes)
       }
-      check(!part.file.truncated, '文件超过 32 MiB', 413)
+      check(!part.file.truncated, 'oversizedFile', 413)
       uploads.push({ name: name.data, bytes: Buffer.concat(chunks) })
     } else {
-      check(typeof part.value === 'string' && !part.valueTruncated, '无效的表单')
+      check(typeof part.value === 'string' && !part.valueTruncated, 'invalidForm')
       if (part.fieldname === 'remove') remove.add(part.value)
       else if (part.fieldname === 'title') title = part.value.trim()
       else if (part.fieldname === 'revision') revision = part.value
-      else check(false, '无效字段')
+      else check(false, 'invalidField')
     }
   }
   return { uploads, remove, title, revision }
@@ -177,7 +180,10 @@ async function processFiles(dir: string, files: Original[], old?: Travel) {
     return stats.parse(JSON.parse(stdout))
   } catch (e) {
     const err = e as { code?: number; stderr?: string }
-    if (err.code === 2) check(false, err.stderr?.trim().slice(0, 500) || 'GPX 格式无效')
+    if (err.code === 2) {
+      const code = err.stderr?.trim() ?? ''
+      check(false, isServerMessage(code) ? code : 'invalidGpx')
+    }
     throw e
   }
 }
@@ -207,25 +213,23 @@ function publish(lib: Library, stage: string, folder: string, t: Travel, editing
   }
 }
 
-async function save(lib: Library, data: Awaited<ReturnType<typeof receive>>, key?: string) {
+async function save(
+  lib: Library,
+  data: Awaited<ReturnType<typeof receive>>,
+  language: Language,
+  key?: string,
+) {
   const current = key ? lib.lookup(key) : undefined,
     old = current?.trip
   const { remove, uploads, revision } = data,
     title = data.title ?? old?.title ?? ''
-  if (old) check(revision === String(old.revision), '旅行已在其他页面修改，请刷新后重试', 409)
-  check(
-    (!old || title) && [...title].length <= 60 && !/\p{C}/u.test(title),
-    '旅行名称应为 1 至 60 个可显示的字符',
-  )
+  if (old) check(revision === String(old.revision), 'tripChanged', 409)
+  check((!old || title) && [...title].length <= 60 && !/\p{C}/u.test(title), 'invalidTripName')
   const originals = old?.originals ?? [],
     files = originals.filter((f) => !remove.has(f.name))
-  check(files.length + remove.size === originals.length, '找不到要移除的文件')
-  check(
-    files.length + uploads.length >= 1 && files.length + uploads.length <= 100,
-    '请保留 1 至 100 份 GPX',
-  )
-  if (old && !remove.size && !uploads.length && title === old.title)
-    return { trip: old, existing: false }
+  check(files.length + remove.size === originals.length, 'missingRemovedFile')
+  check(files.length + uploads.length >= 1 && files.length + uploads.length <= 100, 'gpxFileCount')
+  if (old && !remove.size && !uploads.length && title === old.title) return { trip: old, existing: false }
   const stage = mkdtempSync(join(lib.trips, '.upload-')),
     dir = join(stage, 'trip'),
     dest = join(dir, 'originals')
@@ -235,21 +239,18 @@ async function save(lib: Library, data: Awaited<ReturnType<typeof receive>>, key
     if (current)
       for (const file of originals) {
         const bytes = await readFile(join(current.dir, 'originals', file.name))
-        check(digest(bytes) === file.sha256 && bytes.length === file.bytes, '原件与清单不符，旅行未修改')
+        check(digest(bytes) === file.sha256 && bytes.length === file.bytes, 'originalMismatch')
         if (remove.has(file.name)) archive.push({ file, bytes })
         else await writeFile(join(dest, file.name), bytes, { flag: 'wx' })
       }
     for (const { name, bytes } of uploads) {
       const sha256 = digest(bytes)
-      check(
-        !files.some((f) => f.name.toUpperCase() === name.toUpperCase()),
-        '有重名文件，请先区分文件名',
-      )
-      check(!files.some((f) => f.sha256 === sha256), '文件内容相同，请去掉重复项')
+      check(!files.some((f) => f.name.toUpperCase() === name.toUpperCase()), 'duplicateFilename')
+      check(!files.some((f) => f.sha256 === sha256), 'duplicateFile')
       await writeFile(join(dest, name), bytes, { flag: 'wx' })
       files.push({ name, sha256, bytes: bytes.length })
     }
-    check(files.reduce((n, f) => n + f.bytes, 0) <= maxBytes, '每趟旅行不能超过 32 MiB', 413)
+    check(files.reduce((n, f) => n + f.bytes, 0) <= maxBytes, 'oversizedTrip', 413)
     if (!old) {
       const match = lib.db
         .prepare('SELECT info FROM journal_trips WHERE fingerprint=? ORDER BY created LIMIT 1')
@@ -271,7 +272,7 @@ async function save(lib: Library, data: Awaited<ReturnType<typeof receive>>, key
       updated: now,
       revision: (old?.revision ?? 0) + 1,
       originals: files,
-      title: title || result.start + ' 旅行',
+      title: title || result.start + (language === 'zh' ? ' 旅行' : ' trip'),
     })
     for (const { file, bytes } of archive) {
       const folder = join(lib.base, 'removed', trip.id, file.sha256)
@@ -299,30 +300,33 @@ function opened(file: string) {
 }
 // Both the original Python exporter and the Rust exporter put the track data
 // in a second inline script, immediately after Leaflet has loaded.
-const mapScript = '<script>const tracks='
+const tracksMarker = /<script>\s*const\s+tracks\s*=\s*/
 const tileLayer = readFileSync(new URL('./map-tile-layer.js', import.meta.url), 'utf8')
-async function* hostedMap(file: ReadStream) {
-  let pending = ''
-  let inserted = false
-  for await (const chunk of file.setEncoding('utf8')) {
-    if (inserted) {
-      yield chunk
-      continue
-    }
-    pending += chunk
-    const index = pending.indexOf(mapScript)
-    if (index >= 0) {
-      yield pending.slice(0, index) + '<script>' + tileLayer + '</script>' + pending.slice(index)
-      pending = ''
-      inserted = true
-    } else {
-      // Keep only enough text to match a tag split between stream chunks.
-      const end = Math.max(0, pending.length - mapScript.length + 1)
-      yield pending.slice(0, end)
-      pending = pending.slice(end)
-    }
+let player: string | undefined
+async function renderMap(dir: string, language?: Language) {
+  // Read both player generations without executing the JavaScript stored in the trip.
+  const file = await text(opened(join(dir, 'processed', 'index.html')))
+  const marker = tracksMarker.exec(file)
+  check(marker, 'mapUnavailable', 404)
+  const start = marker.index + marker[0].length
+  const end = file.indexOf(';', start)
+  check(end !== -1, 'mapUnavailable', 404)
+  const trackJson = file.slice(start, end)
+  let tracks: unknown
+  try {
+    tracks = JSON.parse(trackJson)
+  } catch {
+    check(false, 'mapUnavailable', 404)
   }
-  if (pending) yield pending
+  check(Array.isArray(tracks) && tracks.length, 'mapUnavailable', 404)
+  player ??= readFileSync(new URL('../gpx/map/generated.html', import.meta.url), 'utf8')
+  let page = player.replace('{{tracks}}', () => trackJson.replaceAll('<', '\\u003c'))
+  if (language) {
+    page = page
+      .replace('<html>', '<html data-language="' + language + '">')
+      .replace('<script>const tracks=', () => '<script>' + tileLayer + '</script><script>const tracks=')
+  }
+  return page
 }
 function zip(dir: string, t: Travel) {
   const out = new ZipFile(),
@@ -359,10 +363,17 @@ export function travelRoutes(api: FastifyInstance) {
   for (const route of ['/trips', '/trips/:id/edit'])
     api.post(route, async (req) => {
       const data = await receive(req)
-      check(!writers.has(req.owner), '正在保存另一趟旅行，请稍后重试', 409)
+      check(!writers.has(req.owner), 'anotherTripSaving', 409)
       writers.add(req.owner)
       try {
-        return await save(library(req.owner), data, (req.params as { id?: string }).id)
+        const header = req.headers['accept-language']
+        // Earlier clients omitted the header. Preserve their generated title convention.
+        return await save(
+          library(req.owner),
+          data,
+          header ? requestLanguage(header) : 'zh',
+          (req.params as { id?: string }).id,
+        )
       } finally {
         writers.delete(req.owner)
       }
@@ -372,13 +383,18 @@ export function travelRoutes(api: FastifyInstance) {
   )
   api.get('/trips/:id/map', async (req, res) => {
     const { dir } = lookup(req)
+    const lang = (req.query as { lang?: unknown }).lang
+    const language =
+      typeof lang === 'string' ? preferredLanguage(lang) : requestLanguage(req.headers['accept-language'])
     return res
       .type('text/html; charset=utf-8')
+      .header('Vary', 'Accept-Language')
+      .header('Content-Language', language)
       .header(
         'Content-Security-Policy',
         "sandbox allow-scripts; default-src 'none'; frame-ancestors 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https://tile.openstreetmap.org https://cyberjapandata.gsi.go.jp",
       )
-      .send(Readable.from(hostedMap(opened(join(dir, 'processed', 'index.html')))))
+      .send(await renderMap(dir, language))
   })
   api.get('/trips/:id/file/:kind', async (req, res) => {
     const { dir, trip } = lookup(req),
@@ -387,13 +403,17 @@ export function travelRoutes(api: FastifyInstance) {
     check(
       (kind === 'originals' && trip.originals.some((f) => f.name === name)) ||
         (kind === 'processed' && outputs.includes(name)),
-      '文件不存在',
+      'fileMissing',
       404,
     )
     return res
       .type('application/octet-stream')
       .header('Content-Disposition', attachment(name))
-      .send(opened(join(dir, kind, name)))
+      .send(
+        kind === 'processed' && name === 'index.html'
+          ? Buffer.from(await renderMap(dir))
+          : opened(join(dir, kind, name)),
+      )
   })
   api.get('/trips/:id/archive', async (req, res) => {
     const { dir, trip } = lookup(req)

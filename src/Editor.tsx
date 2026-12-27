@@ -1,6 +1,9 @@
+import { count, LanguagePicker, locale, notice, t, useLanguage, type Notice } from './i18n'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
+import { EditorState, Prec } from '@codemirror/state'
+import { editorPhrases } from './messages'
 import { EditorView } from '@codemirror/view'
 import {
   Bold,
@@ -22,7 +25,15 @@ import { openDraft, type DraftSession } from './drafts'
 import { EntryDetails } from './EntryDetails'
 import type { Place } from '../server/places.ts'
 import { Body } from './Body'
-import { inlineAssets, labels, localAsset, place, dragType, type Asset } from './InlineMedia'
+import {
+  inlineAssets,
+  assetLabel,
+  assetLanguage,
+  localAsset,
+  place,
+  dragType,
+  type Asset,
+} from './InlineMedia'
 import { references } from '../server/moments.ts'
 type EditorProps = {
   account: string
@@ -39,7 +50,7 @@ export default function Editor(props: EditorProps) {
   const slot = props.entryId ?? props.item?.id ?? 'new'
   const key = JSON.stringify([props.account, slot])
   const [session, ready] = useState<DraftSession>()
-  const [problem, fail] = useState('')
+  const [problem, fail] = useState<Notice>()
   useEffect(() => {
     let live = true
     let owned: DraftSession | undefined
@@ -55,7 +66,7 @@ export default function Editor(props: EditorProps) {
         return
       }
       if (props.entryId && !props.item && !owned.fields) {
-        fail('此日记尚无本机草稿，请联网后重新打开')
+        fail(notice('missingDraft'))
         owned.dispose()
         return
       }
@@ -65,14 +76,14 @@ export default function Editor(props: EditorProps) {
     const task = navigator.locks
       ? navigator.locks.request('journal-editor:' + key, { ifAvailable: true }, (lock) => {
           if (!lock) {
-            if (live) fail('另一标签页正在编辑这篇日记，请先关闭该标签页')
+            if (live) fail(notice('editingElsewhere'))
             return
           }
           return start()
         })
       : start()
     void task.catch(() => {
-      if (live) fail('无法打开本机草稿存储，请检查浏览器的存储权限')
+      if (live) fail(notice('draftStorageUnavailable'))
     })
     return () => {
       live = false
@@ -82,9 +93,10 @@ export default function Editor(props: EditorProps) {
   }, [key])
   if (!session)
     return (
-      <div className="loading">
-        {problem || '正在打开编辑器…'}
-        {problem && <button onClick={props.close}>返回</button>}
+      <div className="loading startup">
+        <LanguagePicker />
+        {problem?.text() || t('openingEditor')}
+        {problem && <button onClick={props.close}>{t('back')}</button>}
       </div>
     )
   return <Writing {...props} session={session} item={session.original} />
@@ -130,7 +142,7 @@ function Writing({
   const loose = media.filter((m) => !positions.has(m.identifier))
   const files = media.filter((m) => uploads.current.has(m.identifier))
   const [busy, wait] = useState(false),
-    [error, set] = useState('')
+    [error, set] = useState<Notice>()
   const editor = useRef<EditorView | null>(null),
     form = useRef<HTMLFormElement>(null)
   const dirty = useRef(false)
@@ -156,7 +168,8 @@ function Writing({
     move(undefined)
     v.focus()
   }
-  const extensions = useMemo(
+  const { language } = useLanguage()
+  const baseExtensions = useMemo(
     () => [
       markdown(),
       EditorView.lineWrapping,
@@ -168,6 +181,21 @@ function Writing({
       }),
     ],
     [],
+  )
+  const extensions = useMemo(
+    () => [
+      ...baseExtensions,
+      assetLanguage.of(language),
+      EditorState.phrases.of(language === 'zh' ? editorPhrases : {}),
+      Prec.high(
+        EditorView.contentAttributes.of({
+          lang: locale(),
+          spellcheck: 'true',
+          'aria-label': t('entryText'),
+        }),
+      ),
+    ],
+    [baseExtensions, language],
   )
   useEffect(
     () => () => {
@@ -273,7 +301,7 @@ function Writing({
     v.focus()
   }
   async function remove() {
-    if (busy || !confirm('将这篇日记移入垃圾箱？30 天内可以恢复。')) return
+    if (busy || !confirm(t('confirmTrashEntry'))) return
     wait(true)
     try {
       const refreshList = await session.remove({
@@ -326,21 +354,22 @@ function Writing({
         }}
       >
         <header>
-          <button type="button" title="返回" onClick={leave}>
+          <button type="button" title={t('back')} onClick={leave}>
             <ChevronLeft />
-            返回
+            {t('back')}
           </button>
           <div className="writerTitle">
-            <h2>{item ? '编辑日记' : '新建日记'}</h2>
+            <h2>{item ? t('editEntry') : t('newEntry')}</h2>
             <small role="status" className="saveStatus">
-              {session.status}
+              {session.status?.text()}
             </small>
           </div>
           <div className="writerActions">
+            <LanguagePicker />
             <button
               type="button"
-              title="删除日记"
-              aria-label="删除日记"
+              title={t('deleteEntry')}
+              aria-label={t('deleteEntry')}
               disabled={busy}
               onClick={remove}
             >
@@ -348,13 +377,13 @@ function Writing({
             </button>
             <button disabled={busy || (!item && !clean(text) && !media.length)} className="primary">
               <Check />
-              保存
+              {t('save')}
             </button>
           </div>
         </header>
         {session.conflict && (
           <div className="discard" role="status">
-            服务器有更新，可另存本机草稿以保留两个版本。
+            {t('draftConflict')}
             <button
               type="button"
               disabled={busy}
@@ -370,18 +399,18 @@ function Writing({
                 }
               }}
             >
-              另存为新日记
+              {t('saveAsNewEntry')}
             </button>
           </div>
         )}
         {cancel && (
           <div className="discard" role="status">
-            修改尚未同步到服务器
+            {t('editsNotSynced')}
             <button type="button" onClick={() => ask(false)}>
-              继续编辑
+              {t('keepEditing')}
             </button>
             <button type="button" className="danger" onClick={() => void finish(true)}>
-              保留本机草稿并返回
+              {t('keepDraftAndBack')}
             </button>
           </div>
         )}
@@ -394,7 +423,7 @@ function Writing({
                 dirty.current = true
                 setBook(+e.target.value)
               }}
-              aria-label="日记本"
+              aria-label={t('notebook')}
             >
               {books.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -404,6 +433,8 @@ function Writing({
             </select>
             <input
               type="datetime-local"
+              aria-label={t('localDateTime')}
+              lang={locale()}
               name="date"
               required
               step="1"
@@ -439,14 +470,14 @@ function Writing({
             {!preview &&
               (
                 [
-                  ['标题', Heading2, '## '],
-                  ['加粗', Bold, '**', '**'],
-                  ['倾斜', Italic, '*', '*'],
-                  ['列表', List, '- '],
-                  ['引用', Quote, '> '],
+                  [t('heading'), Heading2, '## '],
+                  [t('bold'), Bold, '**', '**'],
+                  [t('italic'), Italic, '*', '*'],
+                  [t('list'), List, '- '],
+                  [t('quote'), Quote, '> '],
                 ] as const
               ).map(([title, Icon, p, s]) => (
-                <button type="button" key={title} title={title} onClick={() => format(p, s)}>
+                <button type="button" key={p} title={title} onClick={() => format(p, s)}>
                   <Icon />
                 </button>
               ))}
@@ -454,21 +485,21 @@ function Writing({
               {preview ? (
                 <>
                   <PenLine />
-                  编辑
+                  {t('edit')}
                 </>
               ) : (
                 <>
                   <Eye />
-                  预览
+                  {t('preview')}
                 </>
               )}
             </button>
           </div>
           {moving && !preview && (
             <div className="moveBar">
-              <span>点选正文中的新位置</span>
+              <span>{t('chooseNewPosition')}</span>
               <button type="button" onClick={() => move(undefined)}>
-                取消
+                {t('cancel')}
               </button>
               <button
                 type="button"
@@ -476,7 +507,7 @@ function Writing({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => reposition(moving)}
               >
-                移到光标处
+                {t('moveToCursor')}
               </button>
             </div>
           )}
@@ -522,7 +553,7 @@ function Writing({
                 extensions={extensions}
                 onCreateEditor={(v) => (editor.current = v)}
                 basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
-                placeholder="今天发生了什么？支持 Markdown…"
+                placeholder={t('editorPlaceholder')}
                 onChange={(value) => {
                   dirty.current = true
                   write(value)
@@ -532,7 +563,7 @@ function Writing({
           </div>
           {!preview && loose.length > 0 && (
             <div className="attachments">
-              <small>文末附件</small>
+              <small>{t('endAttachments')}</small>
               {loose.map((m) => (
                 <div key={m.identifier} className="loose">
                   <button
@@ -540,9 +571,14 @@ function Writing({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => reposition(m.identifier)}
                   >
-                    {m.thumb ? <img src={m.thumb} /> : labels[m.kind]}插入光标处
+                    {m.thumb && <img src={m.thumb} alt="" />}
+                    {t('insertAsset', { kind: assetLabel(m.kind) })}
                   </button>
-                  <button type="button" title="移除附件" onClick={() => removeAsset(m.identifier)}>
+                  <button
+                    type="button"
+                    title={t('removeAttachment')}
+                    onClick={() => removeAsset(m.identifier)}
+                  >
                     <X />
                   </button>
                 </div>
@@ -556,14 +592,14 @@ function Writing({
               dirty.current = true
               setTags(e.target.value)
             }}
-            placeholder="标签，用逗号分隔"
+            placeholder={t('tagsPlaceholder')}
           />
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error">{error.text()}</div>}
           <footer>
             {!preview && (
               <label className="pick">
                 <ImagePlus />
-                插入媒体
+                {t('insertMedia')}
                 <input
                   hidden
                   type="file"
@@ -577,8 +613,9 @@ function Writing({
               </label>
             )}
             <small>
-              {!preview && positions.size > 0 && <span className="touchHint">长按拖动 · </span>}
-              {clean(text).length} 字 · {media.length ? media.length + ' 项媒体' : 'Markdown'}
+              {!preview && positions.size > 0 && <span className="touchHint">{t('touchHint')} </span>}
+              {count('oneCharacter', 'manyCharacters', clean(text).length)} ·{' '}
+              {media.length ? count('oneMedia', 'manyMedia', media.length) : 'Markdown'}
             </small>
           </footer>
         </div>

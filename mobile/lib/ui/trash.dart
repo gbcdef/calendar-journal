@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
+import 'messages.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import 'entry.dart';
@@ -13,7 +15,7 @@ class TrashPage extends StatefulWidget {
 
 class _TrashPageState extends State<TrashPage> {
   List<Json> rows = [];
-  String? error;
+  Object? error;
   bool loading = true, acting = false, opening = false;
   int generation = 0;
   @override
@@ -51,7 +53,7 @@ class _TrashPageState extends State<TrashPage> {
       if (mounted && n == generation) {
         setState(() {
           rows = local;
-          error = describe(e);
+          error = e;
         });
       }
     } finally {
@@ -73,7 +75,7 @@ class _TrashPageState extends State<TrashPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(describe(e))));
+            .showSnackBar(SnackBar(content: Text(describe(e, context.l10n))));
       }
     } finally {
       if (mounted) setState(() => opening = false);
@@ -86,16 +88,16 @@ class _TrashPageState extends State<TrashPage> {
         await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
-                title: const Text('永久删除这篇日记？'),
-                content: const Text('删除后无法恢复。'),
+                title: Text(ctx.l10n.permanentDeletePrompt),
+                content: Text(ctx.l10n.permanentDeleteWarning),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('取消'),
+                    child: Text(ctx.l10n.cancel),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('永久删除'),
+                    child: Text(ctx.l10n.permanentDelete),
                   ),
                 ],
               ),
@@ -109,7 +111,7 @@ class _TrashPageState extends State<TrashPage> {
       await widget.journal.changeTrash(item, restore);
       await load();
     } catch (e) {
-      if (mounted) setState(() => error = describe(e));
+      if (mounted) setState(() => error = e);
     } finally {
       if (mounted) setState(() => acting = false);
     }
@@ -118,10 +120,10 @@ class _TrashPageState extends State<TrashPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('垃圾箱'),
+      title: Text(context.l10n.trash),
       actions: [
         IconButton(
-          tooltip: '刷新',
+          tooltip: context.l10n.refresh,
           onPressed: acting || opening ? null : load,
           icon: const Icon(Icons.refresh),
         ),
@@ -137,12 +139,14 @@ class _TrashPageState extends State<TrashPage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('日记移入垃圾箱后保留 30 天。'),
-          if (error != null) Text(error!),
+          Text(context.l10n.trashRetention),
+          if (error != null) Text(describe(error!, context.l10n)),
           if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(loading ? '正在读取…' : '垃圾箱为空'),
+              child: Text(
+                loading ? context.l10n.loading : context.l10n.trashEmpty,
+              ),
             ),
           for (final item in rows)
             ListTile(
@@ -150,25 +154,36 @@ class _TrashPageState extends State<TrashPage> {
               contentPadding: EdgeInsets.zero,
               title: Text(
                 (item['text'] as String? ?? '').trim().isEmpty
-                    ? '空白日记'
+                    ? context.l10n.blankEntry
                     : item['text'],
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                "${(item['date'] as String).substring(0, 10)} · ${item['pending'] == true ? '等待同步' : '${DateTime.fromMillisecondsSinceEpoch(item['deletedAt']).add(trashDuration).toLocal().toString().substring(0, 10)} 到期'}",
+                [
+                  context.l10n.displayDate(DateTime.parse(item['date'])),
+                  item['pending'] == true
+                      ? context.l10n.waitingToSync
+                      : context.l10n.expiryDate(
+                          context.l10n.displayDate(
+                            DateTime.fromMillisecondsSinceEpoch(
+                              item['deletedAt'],
+                            ).add(trashDuration).toLocal(),
+                          ),
+                        ),
+                ].join(' · '),
               ),
               trailing: Wrap(
                 children: [
                   IconButton(
-                    tooltip: '恢复',
+                    tooltip: context.l10n.restore,
                     onPressed: acting || opening || item['pending'] == true
                         ? null
                         : () => change(item, true),
                     icon: const Icon(Icons.restore),
                   ),
                   IconButton(
-                    tooltip: '永久删除',
+                    tooltip: context.l10n.permanentDelete,
                     onPressed: acting || opening || item['pending'] == true
                         ? null
                         : () => change(item, false),

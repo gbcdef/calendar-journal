@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../core/api.dart';
 import '../core/journal.dart';
 import '../main.dart' show ink, accent;
@@ -28,13 +29,15 @@ class MonthCalendar extends StatelessWidget {
   }
 
   Future<void> jump(BuildContext context) async {
-    final d = await showDatePicker(
+    final d = await showDialog<DateTime>(
       context: context,
-      initialDate: date,
-      firstDate: DateTime(1),
-      lastDate: DateTime(9999, 12, 31),
-      helpText: '跳转到日期',
-      initialDatePickerMode: DatePickerMode.year,
+      builder: (dialog) => DatePickerDialog(
+        initialDate: date,
+        firstDate: DateTime(1),
+        lastDate: DateTime(9999, 12, 31),
+        helpText: dialog.l10n.jumpToDate,
+        initialCalendarMode: DatePickerMode.year,
+      ),
     );
     if (d != null && context.mounted) choose(d);
   }
@@ -47,7 +50,8 @@ class MonthCalendar extends StatelessWidget {
     final last = DateTime(date.year, date.month + 1, 0).day;
     final byDate = {for (final d in days) d['day']: d};
     final today = dateKey(DateTime.now());
-    final weekdays = journal.sundayFirst ? '日一二三四五六' : '一二三四五六日';
+    final l10n = context.l10n;
+    final weekdayStart = journal.sundayFirst ? 0 : 1;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
@@ -66,7 +70,7 @@ class MonthCalendar extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '${date.year}年${date.month}月',
+                              l10n.monthYear(date),
                               style: const TextStyle(
                                 fontSize: 19,
                                 color: ink,
@@ -81,16 +85,16 @@ class MonthCalendar extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: '上个月',
+                  tooltip: context.l10n.previousMonth,
                   onPressed: () => shift(-1),
                   icon: const Icon(Icons.chevron_left),
                 ),
                 TextButton(
                   onPressed: () => choose(DateTime.now()),
-                  child: const Text('今天'),
+                  child: Text(context.l10n.today),
                 ),
                 IconButton(
-                  tooltip: '下个月',
+                  tooltip: context.l10n.nextMonth,
                   onPressed: () => shift(1),
                   icon: const Icon(Icons.chevron_right),
                 ),
@@ -98,10 +102,16 @@ class MonthCalendar extends StatelessWidget {
             ),
             Row(
               children: [
-                for (final d in weekdays.split(''))
+                for (var i = 0; i < 7; i++)
                   Expanded(
                     child: Center(
-                      child: Text(d, style: const TextStyle(color: accent)),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          l10n.shortDay(DateTime(2024, 1, weekdayStart + i)),
+                          style: const TextStyle(color: accent),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -126,7 +136,7 @@ class MonthCalendar extends StatelessWidget {
                           if (n < 1 || n > last)
                             const SizedBox.shrink()
                           else
-                            cell(n, byDate, today),
+                            cell(context, n, byDate, today),
                       ],
                     ),
                 ],
@@ -139,7 +149,7 @@ class MonthCalendar extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${date.month}月${date.day}日  ·  星期${'一二三四五六日'[date.weekday - 1]}',
+                  '${l10n.monthDay(date)} · ${l10n.weekday(date)}',
                   style: const TextStyle(
                     fontSize: 16,
                     color: accent,
@@ -154,17 +164,22 @@ class MonthCalendar extends StatelessWidget {
     );
   }
 
-  Widget cell(int n, Map<dynamic, Json> byDate, String today) {
+  Widget cell(
+    BuildContext context,
+    int n,
+    Map<dynamic, Json> byDate,
+    String today,
+  ) {
     final d = DateTime(date.year, date.month, n);
     final key = dateKey(d);
     final info = byDate[key];
     final cover = info?['cover'] as String?;
-    final count = info?['total'] ?? 0;
+    final count = info?['total'] as int? ?? 0;
     final selected = n == date.day;
     final color = selected || cover != null ? Colors.white : ink;
     final flagged = today == key;
     return Semantics(
-      label: '$key，$count 篇日记',
+      label: context.l10n.calendarDay(context.l10n.displayDate(d), count),
       selected: selected,
       button: true,
       excludeSemantics: true,
@@ -209,7 +224,7 @@ class MonthCalendar extends StatelessWidget {
                     ),
                     if (count > 0)
                       Text(
-                        '$count篇',
+                        count.toString(),
                         maxLines: 1,
                         style: TextStyle(color: color, fontSize: 10),
                       ),

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { journal, sample } from './travel-fixture.ts'
 import { pathToFileURL } from 'node:url'
-test.use({ launchOptions: { executablePath: process.env.CHROMIUM }, serviceWorkers: 'block' })
+test.use({ locale: 'zh-CN', launchOptions: { executablePath: process.env.CHROMIUM }, serviceWorkers: 'block' })
 test('GPX library, playback, mobile controls, downloads and editing', async ({ page }) => {
   const app = await journal()
   const errors: string[] = []
@@ -36,12 +36,21 @@ test('GPX library, playback, mobile controls, downloads and editing', async ({ p
     await map.locator('#base').click()
     await map.getByText('无底图').click()
     await capture('map')
-    await map.getByText('01/01', { exact: true }).click()
+    await map.getByText('1月1日', { exact: true }).click()
     await map.locator('#modes [data-mode=walking]').click()
     await expect(map.locator('#trips .row')).toHaveCount(2)
     await map.locator('#trips .row').first().click()
     await expect(map.locator('#seek')).toHaveAttribute('max', '40000')
     await map.locator('#seek').press('ArrowRight')
+    const position = await map.locator('#seek').inputValue()
+    const frameUrl = await page.locator('iframe').getAttribute('src')
+    await page.getByRole('combobox', { name: '语言' }).selectOption('en')
+    await expect(map.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(map.locator('#base')).toHaveAccessibleName('Change basemap')
+    await expect(map.locator('#seek')).toHaveValue(position)
+    await expect(page.locator('iframe')).toHaveAttribute('src', frameUrl!)
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('system')
+    await expect(map.locator('html')).toHaveAttribute('lang', 'zh-Hans')
     await map.locator('#toggle').click()
     await expect(map.locator('#toggle')).toHaveAttribute('aria-label', '暂停')
     await map.locator('#toggle').click()
@@ -64,6 +73,9 @@ test('GPX library, playback, mobile controls, downloads and editing', async ({ p
     await standalone.route('https://**/*', (r) => r.abort())
     await standalone.goto(pathToFileURL(output).href)
     await expect(standalone.locator('#total')).toHaveText('0.79')
+    await standalone.getByRole('combobox', { name: '语言' }).selectOption('en')
+    await expect(standalone.locator('#base')).toHaveAccessibleName('Change basemap')
+    await expect(standalone.locator('html')).toHaveAttribute('lang', 'en')
     await standalone.close()
     await page.keyboard.press('Escape')
     await page.click('[aria-label=所有旅行]')

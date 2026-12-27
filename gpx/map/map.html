@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>旅行足迹 · 行程回放</title>
+<title></title>
 <style>/* {{vendor/LICENSE}} */
 {{vendor/leaflet.css}}
 {{style.css}}</style>
@@ -22,37 +22,40 @@
 </svg>
 <aside id="sidebar">
  <header>
-  <h1><span><svg><use href="#route"/></svg></span>旅行足迹</h1>
-  <button id="close" aria-label="收起行程">×</button>
+  <h1><span><svg><use href="#route"/></svg></span><span data-text="title"></span></h1>
+  <button id="close" data-label="collapseTrips">×</button>
+  <select id="language" data-label="language" hidden>
+   <option value="system" data-text="system"></option><option value="zh" lang="zh-Hans">中文</option><option value="en" lang="en">English</option>
+  </select>
   <div id="period"></div>
   <div class="distance"><strong id="total"></strong> km <span id="count"></span></div>
   <div id="modes">
-   <button data-mode="walking"><svg><use href="#walking"/></svg>步行 <b id="walk-km"></b></button>
-   <button data-mode="vehicle"><svg><use href="#vehicle"/></svg>坐车 <b id="ride-km"></b></button>
+   <button data-mode="walking"><svg><use href="#walking"/></svg><span data-text="walking"></span> <b id="walk-km"></b></button>
+   <button data-mode="vehicle"><svg><use href="#vehicle"/></svg><span data-text="vehicle"></span> <b id="ride-km"></b></button>
   </div>
  </header>
- <div class="label"><h2>行程明细</h2><button id="reset">查看全部</button></div>
+ <div class="label"><h2 data-text="details"></h2><button id="reset" data-text="reset"></button></div>
  <div id="trips"></div>
  <footer id="note"></footer>
 </aside>
 <main>
- <div id="map" aria-label="旅行轨迹地图"></div>
+ <div id="map" data-label="mapLabel"></div>
  <div id="dates" class="card"></div>
- <button id="open" class="card" aria-label="展开行程"><svg><use href="#list"/></svg> 行程</button>
+ <button id="open" class="card" data-label="expandTrips"><svg><use href="#list"/></svg> <span data-text="routes"></span></button>
  <div id="tools">
-  <button id="overview" class="card" title="定位到当前行程范围" aria-label="定位到当前行程范围"><svg><use href="#fit"/></svg></button>
-  <button id="base" class="card" title="切换底图" aria-label="切换底图"><svg><use href="#layers"/></svg></button>
+  <button id="overview" class="card" data-title="fitRoute" data-label="fitRoute"><svg><use href="#fit"/></svg></button>
+  <button id="base" class="card" data-title="baseMap" data-label="baseMap"><svg><use href="#layers"/></svg></button>
   <div id="bases" class="card" hidden></div>
-  <div class="card"><button id="plus" aria-label="放大">+</button><button id="minus" aria-label="缩小">−</button></div>
+  <div class="card"><button id="plus" data-label="zoomIn">+</button><button id="minus" data-label="zoomOut">−</button></div>
  </div>
- <div id="warning" class="card" hidden>部分底图未能加载，仍可查看轨迹。</div>
+ <div id="warning" class="card" hidden><span data-text="tileWarning"></span></div>
  <div id="player" class="card">
-  <button id="toggle" aria-label="播放"><svg><use href="#play"/></svg></button>
+  <button id="toggle" data-label="play"><svg><use href="#play"/></svg></button>
   <div id="timeline">
    <div class="line"><b id="now"></b><span id="progress"></span></div>
-   <input type="range" min="0" value="0" step="any" id="seek" aria-label="轨迹回放进度">
+   <input type="range" min="0" value="0" step="any" id="seek" data-label="seek">
   </div>
-  <select id="rate" aria-label="回放倍速">
+  <select id="rate" data-label="rate">
    <option>1×</option><option>10×</option><option>30×</option><option>60×</option>
    <option>120×</option><option selected>300×</option><option>600×</option>
   </select>
