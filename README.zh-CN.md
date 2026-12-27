@@ -4,7 +4,7 @@
 
 日迹是一款开源、自托管的私人日记，适合记录日常、整理照片日记和回看旅行。用 Markdown 写日记，在月历上找回当时的记录，把日记留在自己管理的服务器上。
 
-[项目官网](https://gbcdef.github.io/calendar-journal/) · [Docker 快速开始](#快速开始) · [Android](#android-客户端) · [参与贡献](#参与贡献)
+[项目官网](https://gbcdef.github.io/calendar-journal/?lang=zh) · [Docker 快速开始](#快速开始) · [Android](#android-客户端) · [参与贡献](#参与贡献)
 
 [![AGPL-3.0-only 许可证](https://img.shields.io/badge/License-AGPL--3.0--only-blue)](LICENSE)
 [![项目官网部署状态](https://github.com/gbcdef/calendar-journal/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/gbcdef/calendar-journal/actions/workflows/pages.yml)
@@ -16,6 +16,7 @@
 - **写日记。** 用多个日记本分类，按日期浏览，或通过正文、标签和地点查找。可在 Markdown 正文中插入照片、视频、音频和 PDF。
 - **在网页和 Android 上写作。** 桌面可直接使用浏览器，手机可添加网页到主屏幕，iPhone 可通过 Safari 使用。网页编辑器断网时可保留草稿和新增附件。Android 首次登录后还支持离线浏览已缓存的日记和离线写作。恢复连接后同步，遇到版本冲突时保留本机草稿。
 - **回看旅行。** 将 GPX 轨迹导入独立的旅行库，在地图上回放路线，下载原始文件或可独立打开的交互回放网页。读写跨设备共用的旅行库需要连接服务器。
+- **选择界面语言。** 官网、网页端、Android 客户端和旅行播放器支持简体中文及英文。跟随系统时，首选语言为中文则使用简体中文，其余情况使用英文。切换语言时可以继续编辑，已添加的附件会保留。
 
 ## 快速开始
 

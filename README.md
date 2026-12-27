@@ -4,7 +4,7 @@
 
 Calendar Journal is an open-source, self-hosted journal for daily writing, photo diaries, and travel memories. Write in Markdown, find your entries on a calendar, and keep the journal on a server you control.
 
-[Project website](https://gbcdef.github.io/calendar-journal/) · [Docker quick start](#quick-start) · [Android](#android-app) · [Contributing](#contributing)
+[Project website](https://gbcdef.github.io/calendar-journal/en/?lang=en) · [Docker quick start](#quick-start) · [Android](#android-app) · [Contributing](#contributing)
 
 [![License AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue)](LICENSE)
 [![Project website deployment](https://github.com/gbcdef/calendar-journal/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/gbcdef/calendar-journal/actions/workflows/pages.yml)
@@ -18,6 +18,7 @@ Calendar Journal is an open-source, self-hosted journal for daily writing, photo
 - **Keep a journal.** Organize entries into notebooks, browse by date, and find entries by text, tag, or place. Add photos, video, audio, and PDFs to Markdown entries.
 - **Write on the web or on Android.** The web app works on desktop browsers and can be added to the home screen on mobile, including from Safari on iPhone. The web editor can keep drafts and new attachments through a connection loss. Android also lets you browse cached entries and write offline after your first sign-in. Edits sync when you reconnect, and conflicts preserve your local draft.
 - **Revisit a trip.** Import GPX tracks into a separate travel library, replay routes on a map, and download the originals or a standalone interactive replay. The shared travel library requires a connection to your server.
+- **Choose a language.** The website, web app, Android app, and travel player support Simplified Chinese and English. System mode uses Simplified Chinese when Chinese is your first system language and English otherwise. Choose a language without interrupting an active edit or changing its attachments.
 
 <a name="全新部署"></a><a name="本地部署更新"></a>
 

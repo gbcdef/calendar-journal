@@ -18,7 +18,7 @@ docker compose run --rm -T -v "$PWD/Export-DayOne.zip:/input.zip:ro" web node se
 
 可选的地点库用于按坐标查找地名和附近道路，由容器从 `/data/places.sqlite` 只读加载。未安装时仍可使用行政区、城市和历史地名。在线地点搜索和地图瓦片另有网络请求。
 
-从 [Geofabrik](https://download.geofabrik.de/asia/china.html) 下载所需区域的 OSM PBF，核对提供方的校验和。数据由 [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright) 提供，适用 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在源码根目录构建索引。以下使用默认数据目录，将 `/path/to/region-latest.osm.pbf` 替换为下载的文件路径。
+从 [Geofabrik](https://download.geofabrik.de/asia/china/index.html) 下载所需区域的 OSM PBF，核对提供方的校验和。数据由 [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright) 提供，适用 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，在源码根目录构建索引。以下使用默认数据目录，将 `/path/to/region-latest.osm.pbf` 替换为下载的文件路径。
 
 ```sh
 uv run scripts/build-places.py ./data/places-new.sqlite /path/to/region-latest.osm.pbf

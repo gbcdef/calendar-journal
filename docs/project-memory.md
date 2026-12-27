@@ -37,6 +37,8 @@
 
 2026-12-27 使用合成数据验证 Web、API 和共享地图。Node 12 项、Rust 5 项和 Playwright 17 项通过，覆盖默认语言、并发客户端、窄屏、草稿、附件和地图进度。隔离 Compose 镜像额外通过两个中英文浏览器用例，具名 `tracks` 构建上下文也验证了双语清单和播放器资源。在 Chromium 中从公开版本 `1719179` 的 PWA 缓存更新到双语构建，并验证旧草稿与照片、新清单的离线缓存及 API 数据排除。验证范围不含原生设备上的系统拼写、输入法和已安装 PWA 图标名称刷新行为。
 
+2026-12-27 将双语 README、官网、Web/PWA 及共享播放器、Android `1.6.0+12` 合入基线 `1719179`。集成工作树复验 Node 12 项、Rust 5 项、Playwright 17 项、Flutter 27 项、Flutter 静态分析及 Android 调试构建。Chromium 桌面和移动视口、WebKit 移动视口验证官网语言首选项、手动切换、英文直接入口及资源。合成的新旧轨迹均在在线地图、独立网页及 Android 模拟器 WebView 验证中英文播放。Android 使用同一 `geolocator_android` 版本，基线与集成版的 `:app:lintRelease` 均报告插件后台通知路径的 `NotificationPermission`。日迹定位使用前台单次读取，未增加通知权限或改动 Lint 配置。发行签名、覆盖安装及系统控件行为由实际发布环境验证。
+
 ## 兼容约束
 
 - 保留服务根路径与 `/api/calendar-journal/`、`calendar_journal` Cookie 名称和路径、原有会话密钥和账号编号。代理保留 Host，TLS 下按原运行方案设置安全 Cookie。变更服务来源会改变浏览器草稿的来源范围和 Android 本地缓存分区。
