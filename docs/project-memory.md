@@ -63,6 +63,8 @@ flutter build apk --debug --no-pub
 
 ## 发布与维护
 
+2026-12-27 为公开仓确认源码许可。Web/PWA、服务端、Flutter/Android、Rust 及其他自有代码统一采用 `AGPL-3.0-only`。根目录 [LICENSE](../LICENSE) 的英文全文与 GitHub Choose a License 收录的文本逐字节一致，并按 SPDX 文本核对全部条款。验证范围为源码许可和 npm、Cargo 元数据。Flutter 客户端的许可随仓库声明，第三方材料按各自条件分发，二进制产物的依赖与署名在实际分发前核对。[第三方声明](third-party-notices.md)
+
 Web 更新与 Android 发布共用 `scripts/local-release.ts`，从仓库私有 `.env` 读取指定选项并提供演练。Vite 禁用项目环境变量注入，公开静态资源和 Docker 构建上下文使用白名单。安装包使用的签名证书和显式启用的预填地址可从产物读取。
 
 权限、运行路径、更新和回滚见[运维说明](../deploy/README.md)。签名和客户端构建见[移动端说明](../mobile/README.md)。分发前参考[第三方声明](third-party-notices.md)。记录长期设计变化时注明日期、需求、源码入口、影响范围及验证结果。真实账号、地址、凭据、签名、导出、运行配置和发布产物保存在各部署方的私有目录。

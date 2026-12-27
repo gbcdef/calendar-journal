@@ -13,4 +13,4 @@
 - 可选地点索引由部署方使用 Geofabrik 提取的 OpenStreetMap 数据生成。分发提取数据或生成的数据库时，核对 ODbL 1.0 的署名、共享和衍生数据库条款。[Geofabrik 数据](https://download.geofabrik.de/) · [OpenStreetMap 署名](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
 - Photon 提供地点搜索服务。公开源码保留服务调用和地图署名。部署者使用这些服务时应遵循服务方的条款。[Photon](https://photon.komoot.io/)
 
-日迹项目本身的许可证由维护者另行决定。上列条目适用于相应第三方材料。
+日迹自有代码适用 GNU Affero General Public License 第 3 版（`AGPL-3.0-only`）。[项目许可证](../LICENSE)

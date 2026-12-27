@@ -144,6 +144,8 @@ npm run test:ui
 
 也可以用 CHROMIUM 指定现有 Chromium 可执行文件。测试使用合成数据、临时目录和独立服务。源码只提交脱敏的 `.env.example`。私人配置、签名、导出和构建产物存放在受保护的本机目录。Web 从同一来源读取 API，Vite 禁用项目环境变量注入，公开静态目录只接收应用图标。Docker 使用白名单构建上下文。
 
-## 第三方材料
+## 许可证
 
-地图、模板、图标和构建依赖的署名及分发条件见[第三方声明](docs/third-party-notices.md)。
+日迹自有代码统一采用 GNU Affero General Public License 第 3 版（SPDX：`AGPL-3.0-only`），涵盖 Web/PWA、服务端、Flutter/Android 客户端、Rust 轨迹处理工具及仓库内其他自有代码。[许可证全文](LICENSE)
+
+第三方材料适用各自的许可与署名要求。地图、模板、图标和构建依赖的分发条件见[第三方声明](docs/third-party-notices.md)。
